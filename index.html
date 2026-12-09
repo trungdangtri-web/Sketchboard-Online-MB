@@ -321,6 +321,8 @@
         </button>
     </aside>
 
+    <button id="manualSettingsBtn" type="button" aria-label="Mở hoặc đóng cài đặt" aria-expanded="false" title="Cài đặt đối tượng / công cụ" class="fixed right-3 bottom-20 z-40 rounded-xl bg-white dark:bg-slate-800 text-slate-800 dark:text-white border border-slate-300 dark:border-slate-600 shadow-lg px-3 py-2 text-sm font-semibold">⚙ Cài đặt</button>
+
     <!-- Sub-toolbar / Tool Options Popover (Left-Center next to main toolbar) -->
     <div id="toolOptionsPopover" class="hidden fixed left-16 top-1/2 -translate-y-1/2 z-30 bg-white/95 dark:bg-slate-800/95 glass-panel border border-slate-200 dark:border-slate-700 shadow-2xl rounded-2xl p-3.5 w-64 pointer-events-auto">
         <!-- Dynamic content injected based on active tool (Sticky colors, Shape types, Stamp icons, Pen settings) -->
@@ -3118,6 +3120,22 @@
         // ==========================================
         const popover = document.getElementById('toolOptionsPopover');
 
+        let settingsPanelRequested = false;
+        const manualSettingsBtn = document.getElementById('manualSettingsBtn');
+        manualSettingsBtn.addEventListener('click', () => {
+            settingsPanelRequested = !settingsPanelRequested;
+            manualSettingsBtn.setAttribute('aria-expanded', String(settingsPanelRequested));
+            if (!settingsPanelRequested) {
+                popover.classList.add('hidden');
+                propPanel.classList.add('hidden');
+            } else if (state.selectedIds.length || ['pen', 'arrow', 'shape', 'text'].includes(state.tool)) {
+                popover.classList.add('hidden');
+                updatePropertiesPanel();
+            } else {
+                propPanel.classList.add('hidden');
+                renderToolPopover(state.tool);
+            }
+        });
         function setTool(toolName) {
             if (isCommenterOnly && !['select', 'pan', 'comment', 'sticky', 'stamp'].includes(toolName)) {
                 toolName = 'comment';
@@ -3138,11 +3156,15 @@
             else if (toolName === 'comment') canvas.style.cursor = 'cell';
             else canvas.style.cursor = 'crosshair';
 
-            renderToolPopover(toolName);
+            settingsPanelRequested = false;
+            popover.classList.add('hidden');
+            propPanel.classList.add('hidden');
+            manualSettingsBtn.setAttribute('aria-expanded', 'false');
             updatePropertiesPanel();
         }
 
         function renderToolPopover(toolName) {
+            if (!settingsPanelRequested) { popover.classList.add('hidden'); return; }
             if (toolName === 'sticky') {
                 popover.classList.remove('hidden');
                 popover.innerHTML = `
@@ -3238,6 +3260,7 @@
         const propPanel = document.getElementById('propertiesPanel');
 
         function updatePropertiesPanel() {
+            if (!settingsPanelRequested) { propPanel.classList.add('hidden'); return; }
             const selectedEls = state.elements.filter(e => state.selectedIds.includes(e.id));
             const isDrawingTool = ['pen', 'arrow', 'shape', 'text'].includes(state.tool);
 
