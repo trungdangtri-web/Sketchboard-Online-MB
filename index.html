@@ -654,7 +654,7 @@
         let auth = null;
         let currentUser = null;
         let isFirebaseReady = false;
-        let customRtdbUrl = localStorage.getItem('sketchboard_rtdb_url') || DEFAULT_FIREBASE_URL;
+        let customRtdbUrl = DEFAULT_FIREBASE_URL;
         let rtdbPollTimer = null;
         let remoteEtag = null;
         let lastRemoteSignature = '';
@@ -670,18 +670,11 @@
         let shareSnapshotTime = 0;
         let shareSnapshotLoaded = false;
         let cloudSaveSucceeded = false;
+        let firebaseRoomLoaded = false;
         let renderFrameId = 0;
         const elementBoundsCache = new WeakMap();
 
-        const clientId = (() => {
-            const key = 'sketchboard_client_id';
-            let id = localStorage.getItem(key);
-            if (!id) {
-                id = 'client_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 9);
-                localStorage.setItem(key, id);
-            }
-            return id;
-        })();
+        const clientId = 'client_' + crypto.randomUUID().replace(/-/g, '');
 
         // Parse URL Query Params & Hash for Room ID and Role ('edit' vs 'comment')
         function getUrlParams() {
@@ -700,7 +693,7 @@
             }
 
             if (!room || room.length < 3) {
-                room = localStorage.getItem('sketchboard_last_room') || ('VN-' + Math.floor(1000 + Math.random() * 9000));
+                room = ('VN-' + Math.floor(1000 + Math.random() * 9000));
             }
             return {
                 roomId: room.toUpperCase(),
@@ -709,7 +702,7 @@
         }
 
         const initialParams = getUrlParams();
-        localStorage.setItem('sketchboard_last_room', initialParams.roomId);
+
         if (!new URLSearchParams(location.search).get('room')) {
             const u = new URL(location.href); u.searchParams.set('room', initialParams.roomId);
             u.searchParams.set('role', initialParams.role); history.replaceState(null, '', u);
@@ -723,7 +716,7 @@
         const myUserColor = userColorPalette[Math.floor(Math.random() * userColorPalette.length)];
 
         // BroadcastChannel for instant multi-tab sync even without backend
-        const localChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sketchboard_sync_' + currentRoomId) : null;
+        const localChannel = null;
 
         // Canvas & Viewport State
         const canvas = document.getElementById('boardCanvas');
@@ -999,30 +992,6 @@
             applyRolePermissionsUI();
             document.getElementById('customFirebaseUrlInput').value = customRtdbUrl;
 
-            // Listen to same-browser tabs via BroadcastChannel
-            if (localChannel) {
-                localChannel.onmessage = (ev) => {
-                    if (ev.data?.type === 'SYNC_STATE') {
-                        state.isSyncingFromRemote = true;
-                        if (ev.data.elements && isCommenterOnly) {
-                            state.elements = ev.data.elements;
-                        } else if (ev.data.elements && !isCommenterOnly) {
-                            state.elements = ev.data.elements;
-                        }
-                        if (ev.data.comments) {
-                            state.comments = ev.data.comments;
-                            renderCommentsList();
-                        }
-                        if (ev.data.title) {
-                            state.boardTitle = ev.data.title;
-                            document.getElementById('boardTitleInput').value = ev.data.title;
-                        }
-                        render();
-                        state.isSyncingFromRemote = false;
-                    }
-                };
-            }
-
             try {
                 // Prioritize the configured Realtime Database URL so GitHub Pages & local runs sync directly to the user's database
                 if (customRtdbUrl) {
@@ -1032,7 +1001,7 @@
 
                 if (typeof __firebase_config === 'undefined') {
                     updateSyncBadge('Chế độ Offline / Cục bộ', 'amber');
-                    loadLocalFallbackBoard();
+                    updateSyncBadge('Không thể kết nối Firebase', 'rose');
                     return;
                 }
                 const [appModule, authModule, firestoreModule] = await Promise.all([
@@ -1062,39 +1031,13 @@
             } catch (err) {
                 console.error('Firebase init error:', err);
                 updateSyncBadge('Lưu cục bộ', 'amber');
-                loadLocalFallbackBoard();
+                updateSyncBadge('Không thể kết nối Firebase', 'rose');
             }
         }
 
-        function restoreLocalBoard() {
-            try {
-                const raw = localStorage.getItem('sketchboard_data_' + currentRoomId);
-                if (!raw) return false;
-                const data = JSON.parse(raw);
-                if (!Array.isArray(data.elements)) return false;
-                state.elements = data.elements;
-                state.comments = Array.isArray(data.comments) ? data.comments : [];
-                state.boardTitle = data.title || state.boardTitle;
-                document.getElementById('boardTitleInput').value = state.boardTitle;
-                lastLocalMutationAt = Number(data.updatedAt) || 0;
-                state.history = [cloneElements(state.elements)]; state.historyIndex = 0;
-                updateHistoryButtons(); renderCommentsList(); render();
-                return true;
-            } catch (e) { console.warn('Local restore failed', e); return false; }
-        }
-        function persistLocalBoard() {
-            try {
-                const payload = JSON.stringify({ title: state.boardTitle, elements: state.elements,
-                    comments: state.comments, updatedAt: lastLocalMutationAt || Date.now() });
-                localStorage.setItem('sketchboard_data_' + currentRoomId, payload);
-                lastLocalSignature = payload;
-                savedRevision = localRevision;
-                return true;
-            } catch (e) { updateSyncBadge('Bộ nhớ đầy - hãy xuất JSON', 'amber'); return false; }
-        }
-        function loadLocalFallbackBoard() {
-            if (!restoreLocalBoard()) loadDefaultStarterBoard();
-        }
+        function restoreLocalBoard() { return false; }
+        function persistLocalBoard() { return false; }
+        function loadLocalFallbackBoard() { return false; }
         function updateSyncBadge(text, color = 'emerald') {
             const badge = document.getElementById('syncStatusBadge');
             const label = document.getElementById('syncStatusText');
@@ -1128,7 +1071,7 @@
         const urlRtdbParam = new URLSearchParams(window.location.search).get('rtdb');
         if (urlRtdbParam) {
             customRtdbUrl = urlRtdbParam;
-            localStorage.setItem('sketchboard_rtdb_url', customRtdbUrl);
+
         }
 
         function bytesToBase64Url(bytes) {
@@ -1177,32 +1120,23 @@
                 state.history = [cloneElements(state.elements)]; state.historyIndex = 0;
                 updateHistoryButtons(); renderCommentsList(); render();
                 // Only save to local browser for the owner; guests must not overwrite the source design.
-                if (!isCommenterOnly) persistLocalBoard();
+    
                 updateSyncBadge('Đã mở bản thiết kế chia sẻ', 'amber');
                 return true;
             } catch (e) { console.warn('Cannot read share snapshot', e); return false; }
         }
         async function prepareShareLinks() {
-            finishInlineTextEdit();
-            persistLocalBoard();
+            if (editingElementId) finishInlineTextEdit();
             const urls = buildShareUrls(currentRoomId);
-            const snapshot = await encodeShareSnapshot();
-            if (snapshot) {
-                urls.commentUrl += '#snapshot=' + snapshot;
-                urls.editUrl += '#snapshot=' + snapshot;
-            }
             document.getElementById('commentShareLinkInput').value = urls.commentUrl;
             document.getElementById('shareLinkInput').value = urls.editUrl;
-            if (customRtdbUrl && !cloudSaveRunning && !isCommenterOnly) await saveToCustomRtdb();
-            if (!snapshot && !cloudSaveSucceeded) {
-                showToast('Dự án lớn và chưa lưu online. Hãy kiểm tra Firebase trước khi chia sẻ.');
-            } else if (!cloudSaveSucceeded && snapshot) {
-                showToast('Link đã kèm bản thiết kế dự phòng. Đồng bộ online chưa được xác nhận.');
-            }
+            if (!firebaseRoomLoaded) showToast('Chưa tải xong dữ liệu từ Firebase. Vui lòng thử lại.');
         }
         function connectToCustomRtdb(roomId) {
+            firebaseRoomLoaded = false;
+            state.elements = []; state.comments = []; renderCommentsList(); render();
             currentRoomId = roomId.toUpperCase();
-            localStorage.setItem('sketchboard_last_room', currentRoomId);
+
             const generation = ++roomGeneration;
             remoteEtag = null; lastRemoteSignature = ''; lastRemoteUpdatedAt = 0;
             document.getElementById('roomCodeDisplay').textContent = currentRoomId;
@@ -1213,7 +1147,7 @@
             const endpoint = `${customRtdbUrl.replace(/\/+$/, '')}/rooms/${encodeURIComponent(currentRoomId)}.json`;
             if (rtdbPollTimer) clearInterval(rtdbPollTimer);
             clearTimeout(saveTimeout);
-            if (!shareSnapshotLoaded) restoreLocalBoard(); // Never replace an opened share snapshot with old local cache.
+            // Firebase is the sole source of board data.
             updateSyncBadge('Đang kiểm tra dữ liệu...', 'indigo');
             const fetchRemoteRtdb = async (isInitial = false) => {
                 const revisionAtRequest = localRevision;
@@ -1228,12 +1162,12 @@
                     const data = await res.json();
                     const remoteTime = Number(data?.updatedAt) || 0;
                     // Never replace newer local edits with an older server snapshot.
-                    if (data && remoteTime < Math.max(lastLocalMutationAt, shareSnapshotTime) && !isCommenterOnly) {
+                    if (data && remoteTime < lastLocalMutationAt && !isCommenterOnly && firebaseRoomLoaded) {
                         cloudSaveRequested = true; saveToCustomRtdb(); return;
                     }
                     if (cloudSaveRunning || cloudSaveRequested || localRevision !== revisionAtRequest) return;
                     remoteEtag = etag || null;
-                    if (data && remoteTime < shareSnapshotTime) return;
+                    
                     if (data) {
                         state.isSyncingFromRemote = true;
                         try {
@@ -1253,23 +1187,25 @@
                             shareSnapshotTime = 0;
                             lastLocalMutationAt = remoteTime;
                             state.history = [cloneElements(state.elements)]; state.historyIndex = 0;
-                            updateHistoryButtons(); persistLocalBoard(); render();
+                            updateHistoryButtons(); /* No local persistence. */ render();
                         } finally { state.isSyncingFromRemote = false; }
-                    } else if (isInitial && !isCommenterOnly) {
-                        if (!state.elements.length) loadDefaultStarterBoard();
-                        scheduleCloudSave();
+                    } else if (isInitial) {
+                        state.elements = []; state.comments = []; renderCommentsList(); render();
                     }
-                    updateSyncBadge('Đã đồng bộ', 'emerald');
+                    firebaseRoomLoaded = true;
+                    updateSyncBadge('Đã tải từ Firebase', 'emerald');
                     document.getElementById('firebaseConfigStatus').textContent = 'Đã kết nối';
                 } catch (e) {
                     console.error('RTDB fetch error:', e);
-                    updateSyncBadge('Offline - dữ liệu lưu trên máy', 'amber');
+                    firebaseRoomLoaded = false;
+                    updateSyncBadge('Không tải được Firebase - không dùng dữ liệu local', 'rose');
                 }
             };
             fetchRemoteRtdb(true);
             rtdbPollTimer = setInterval(() => fetchRemoteRtdb(false), 2500);
         }
         async function saveToCustomRtdb() {
+            if (!firebaseRoomLoaded) { updateSyncBadge('Chưa tải Firebase - không lưu', 'rose'); return; }
             if (!customRtdbUrl || cloudSaveRunning) { cloudSaveRequested = true; return; }
             cloudSaveRunning = true;
             const generation = roomGeneration;
@@ -1374,8 +1310,7 @@
                     }
                     updateSyncBadge('Đồng bộ Online', 'emerald');
                 } else if (isFirstSnapshot && !isCommenterOnly) {
-                    loadDefaultStarterBoard();
-                    saveBoardToCloud();
+                    state.elements = []; state.comments = []; render();
                 }
                 isFirstSnapshot = false;
             }, (err) => {
@@ -1408,13 +1343,13 @@
         }
 
         function scheduleCloudSave() {
+            if (!firebaseRoomLoaded && customRtdbUrl) { updateSyncBadge('Đang chờ Firebase - không lưu', 'rose'); return; }
             lastLocalMutationAt = Date.now();
             localRevision++;
-            persistLocalBoard(); // Synchronous local write: survives immediate refresh.
+            // Never write board data to local storage.
             clearTimeout(localSaveTimer);
             localSaveTimer = setTimeout(() => {
-                if (localChannel) localChannel.postMessage({ type: 'SYNC_STATE',
-                    title: state.boardTitle, elements: state.elements, comments: state.comments });
+                // Firebase is the only synchronization channel.
             }, 120);
             clearTimeout(saveTimeout);
             if (customRtdbUrl && !isFirebaseReady) {
@@ -1423,11 +1358,10 @@
             } else if (isFirebaseReady && currentUser) {
                 updateSyncBadge('Đang lưu...', 'indigo');
                 saveTimeout = setTimeout(saveBoardToCloud, 450);
-            } else updateSyncBadge('Đã lưu trên máy', 'amber');
+            } else updateSyncBadge('Không kết nối Firebase - chưa lưu', 'rose');
         }
         window.addEventListener('pagehide', () => {
             if (editingElementId) finishInlineTextEdit();
-            persistLocalBoard();
         });
         async function saveBoardToCloud() {
             if (!isFirebaseReady || !currentUser || !db) return;
@@ -3848,12 +3782,12 @@
             const url = document.getElementById('customFirebaseUrlInput').value.trim();
             if (url && url.startsWith('https://')) {
                 customRtdbUrl = url;
-                localStorage.setItem('sketchboard_rtdb_url', url);
+
                 connectToCustomRtdb(currentRoomId);
                 showToast('Đã kết nối Server Online Firebase RTDB!');
             } else if (!url) {
                 customRtdbUrl = '';
-                localStorage.removeItem('sketchboard_rtdb_url');
+
                 showToast('Đã ngắt kết nối Firebase RTDB');
             } else {
                 showToast('Vui lòng nhập đúng đường dẫn https://...firebaseio.com');
@@ -3876,7 +3810,7 @@
                 state.elements = [];
                 state.comments = [];
                 state.selectedIds = [];
-                localStorage.setItem('sketchboard_last_room', targetRoom);
+
                 const u = new URL(location.href); u.searchParams.set('room', targetRoom); history.replaceState(null, '', u);
                 connectToRoom(targetRoom);
                 showToast(`Đã tham gia phòng: ${targetRoom}`);
@@ -4203,8 +4137,7 @@
         window.onload = () => {
             lucide.createIcons();
             resizeCanvas();
-            restoreLocalBoard();
-            restoreShareSnapshot().then(() => initFirebase());
+            initFirebase();
         };
     </script>
 </body>
