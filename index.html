@@ -1910,40 +1910,37 @@
         }
 
         function getResponsiveTextLayout(ctx, el, padding, bold = false) {
-            const innerW = Math.max(12, Math.abs(el.width) - padding * 2);
-            const innerH = Math.max(12, Math.abs(el.height) - padding * 2);
-            const baseSize = el.fontSize || 11;
-            const sizeScale = el.type === 'sticky'
-                ? Math.min(Math.abs(el.width) / 76, Math.abs(el.height) / 60)
-                : Math.min(Math.abs(el.width) / 105, Math.max(.7, Math.abs(el.height) / 27));
-            const maxSize = Math.max(5, Math.min(32, baseSize * Math.max(.35, sizeScale)));
-            const minSize = 5;
+            const width = Math.max(1, Math.abs(el.width));
+            const height = Math.max(1, Math.abs(el.height));
+            const safePad = Math.min(padding, width * .12, height * .12);
+            const innerW = Math.max(1, width - safePad * 2);
+            const innerH = Math.max(1, height - safePad * 2);
+            const baseSize = Math.max(1, Math.min(18, Number(el.fontSize) || 11));
+            const referenceW = el.type === 'sticky' ? 76 : 105;
+            const referenceH = el.type === 'sticky' ? 60 : 27;
+            const scale = Math.min(width / referenceW, height / referenceH);
+            const maxSize = Math.max(.5, Math.min(18, baseSize * scale));
             const family = el.fontFamily || 'Patrick Hand';
-            let fontSize = maxSize;
-            let lines = [];
-            let lineHeight = 0;
-
-            for (; fontSize >= minSize; fontSize -= 1) {
-                ctx.font = `${bold ? 'bold ' : ''}${fontSize}px "${family}", cursive, sans-serif`;
-                lines = wrapTextLines(ctx, el.text || '', innerW);
-                lineHeight = fontSize * 1.22;
-                if (lines.length * lineHeight <= innerH) break;
+            const text = String(el.text || '');
+            let fontSize = maxSize, lines = [], lineHeight = 0;
+            const setFont = size => { ctx.font = `${bold ? 'bold ' : ''}${size}px "${family}", cursive, sans-serif`; };
+            // Binary search fits ALL lines in the box, including long unbroken words.
+            let low = .5, high = maxSize;
+            for (let i = 0; i < 15; i++) {
+                const mid = (low + high) / 2;
+                setFont(mid);
+                const candidate = wrapTextLines(ctx, text, innerW);
+                const lh = mid * 1.2;
+                const fits = candidate.length * lh <= innerH && candidate.every(line => ctx.measureText(line).width <= innerW + .5);
+                if (fits) low = mid; else high = mid;
             }
-
-            if (fontSize < minSize) {
-                fontSize = minSize;
-                ctx.font = `${bold ? 'bold ' : ''}${fontSize}px "${family}", cursive, sans-serif`;
-                lines = wrapTextLines(ctx, el.text || '', innerW);
-                lineHeight = fontSize * 1.22;
-            }
-
-            const maxLines = Math.max(1, Math.floor(innerH / Math.max(1, lineHeight)));
-            if (lines.length > maxLines) {
-                lines = lines.slice(0, maxLines);
-                let last = lines[maxLines - 1].replace(/\s+$/, '');
-                while (last && ctx.measureText(last + '…').width > innerW) last = last.slice(0, -1);
-                lines[maxLines - 1] = (last || '').replace(/[.,;:!?-]+$/, '') + '…';
-            }
+            fontSize = Math.max(.5, low);
+            setFont(fontSize);
+            lines = wrapTextLines(ctx, text, innerW);
+            lineHeight = fontSize * 1.2;
+            // Safety: never paint beyond the visible bounds even for extreme content.
+            const maxLines = Math.max(0, Math.floor(innerH / lineHeight));
+            if (lines.length > maxLines) lines = lines.slice(0, maxLines);
             return { lines, fontSize, lineHeight, innerW, innerH, family };
         }
 
@@ -2956,8 +2953,8 @@
             const pad = (el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(el.width, el.height) * .07)) : 4) * state.camera.zoom;
             const worldPadding = el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(Math.abs(el.width), Math.abs(el.height)) * .07)) : 4;
             const layout = getResponsiveTextLayout(ctx, el, worldPadding, el.type === 'text');
-            const editorW = Math.max(36, (Math.abs(el.width) - worldPadding * 2) * state.camera.zoom);
-            const editorH = Math.max(28, (Math.abs(el.height) - worldPadding * 2) * state.camera.zoom);
+            const editorW = Math.max(1, (Math.abs(el.width) - worldPadding * 2) * state.camera.zoom);
+            const editorH = Math.max(1, (Math.abs(el.height) - worldPadding * 2) * state.camera.zoom);
             const verticalPad = Math.max(2, ((layout.innerH - layout.lines.length * layout.lineHeight) / 2) * state.camera.zoom);
 
             textEditor.style.left = `${screenPos.x + pad}px`;
@@ -2965,11 +2962,13 @@
             textEditor.style.width = `${editorW}px`;
             textEditor.style.height = `${editorH}px`;
             textEditor.style.fontFamily = `"${el.fontFamily || 'Patrick Hand'}", cursive, sans-serif`;
-            textEditor.style.fontSize = `${Math.max(5, layout.fontSize * state.camera.zoom)}px`;
+            textEditor.style.fontSize = `${Math.max(.5, layout.fontSize * state.camera.zoom)}px`;
             textEditor.style.lineHeight = '1.22';
             textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
             textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
-            textEditor.style.padding = `${verticalPad}px 4px 3px`;
+            textEditor.style.padding = `0 ${Math.min(2, editorW * .03)}px`;
+            textEditor.style.boxSizing = 'border-box';
+            textEditor.style.overflow = 'hidden';
             textEditor.style.transform = `rotate(${(el.rotation || 0) + (el.tilt || 0)}rad)`;
         }
 
@@ -2994,9 +2993,7 @@
             if (el) {
                 el.text = textEditor.value;
                 if (el.type === 'text') {
-                    // Auto-adjust bounding box width/height to fit text
-                    const lines = (el.text || 'Chữ').split('\n');
-                    el.height = Math.min(100, Math.max(25, lines.length * (el.fontSize || 11) * 1.25));
+                    // Keep the user's box dimensions; text automatically fits inside.
                 }
                 if (el.text !== editingOriginalText) pushHistory();
             }
