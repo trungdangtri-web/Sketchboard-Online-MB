@@ -1,0 +1,3749 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SketchBoard VN - Bảng Trắng Thảo Luận & Thiết Kế Trực Tuyến</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter (UI) + Patrick Hand & Caveat (Handwriting Sketchnote style) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+        }
+        #boardCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: default;
+        }
+        .font-hand {
+            font-family: 'Patrick Hand', cursive;
+        }
+        .font-caveat {
+            font-family: 'Caveat', cursive;
+        }
+        /* Custom scrollbar for panels */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.5);
+            border-radius: 9999px;
+        }
+        .glass-panel {
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+        /* Inline text editor overlay */
+        #inlineTextEditor {
+            position: absolute;
+            z-index: 40;
+            background: transparent;
+            border: 2px dashed #3b82f6;
+            outline: none;
+            resize: none;
+            overflow: hidden;
+            padding: 4px;
+            line-height: 1.3;
+            transform-origin: top left;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 transition-colors duration-200" id="appBody">
+
+    <!-- Main Interactive Canvas -->
+    <canvas id="boardCanvas"></canvas>
+
+    <!-- Inline Text Editor for Sticky Notes & Text Elements -->
+    <textarea id="inlineTextEditor" class="hidden" placeholder="Nhập nội dung..."></textarea>
+
+    <!-- Top Navigation & Collaboration Bar -->
+    <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- Left: Brand & Board Title + Menu -->
+        <div class="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl px-3 py-2 pointer-events-auto">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white font-bold shadow-sm">
+                <i data-lucide="pen-tool" class="w-5 h-5"></i>
+            </div>
+            <div class="flex flex-col">
+                <div class="flex items-center gap-1.5">
+                    <input id="boardTitleInput" type="text" value="Sơ đồ Thảo luận Dự án" 
+                        class="font-semibold text-sm bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none w-36 sm:w-48 truncate text-slate-800 dark:text-slate-100"
+                        title="Nhấn để đổi tên bảng">
+                    <span id="syncStatusBadge" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span id="syncStatusText">Đã lưu</span>
+                    </span>
+                    <span id="roleModeBadge" class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300">
+                        <i data-lucide="shield-check" class="w-3 h-3"></i>
+                        <span id="roleModeText">Chủ phòng (Thiết kế)</span>
+                    </span>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>Phòng: <strong id="roomCodeDisplay" class="font-mono text-indigo-600 dark:text-indigo-400">...</strong></span>
+                    <button id="copyRoomBtn" class="hover:text-indigo-600 underline cursor-pointer">Sao chép mã</button>
+                </div>
+            </div>
+
+            <div class="h-6 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1 hidden sm:block"></div>
+
+            <!-- Templates & File Actions -->
+            <div class="flex items-center gap-1">
+                <button id="openTemplatesBtn" class="designer-only-control flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 transition cursor-pointer" title="Mẫu sơ đồ có sẵn">
+                    <i data-lucide="layout-template" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Mẫu sơ đồ</span>
+                </button>
+                <div class="relative">
+                    <button id="fileMenuBtn" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer" title="Lưu & Xuất file">
+                        <i data-lucide="folder-down" class="w-4 h-4"></i>
+                        <span class="hidden md:inline">Lưu / Xuất</span>
+                    </button>
+                    <!-- Dropdown Menu -->
+                    <div id="fileMenuDropdown" class="hidden absolute left-0 mt-2 w-56 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl py-1.5 z-50">
+                        <button id="exportPngBtn" class="w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 text-slate-700 dark:text-slate-200">
+                            <i data-lucide="image-down" class="w-4 h-4 text-indigo-500"></i> Xuất ra ảnh PNG (Chất lượng cao)
+                        </button>
+                        <button id="saveJsonBtn" class="w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 text-slate-700 dark:text-slate-200">
+                            <i data-lucide="download" class="w-4 h-4 text-emerald-500"></i> Tải về file dự án (.json)
+                        </button>
+                        <button id="loadJsonBtn" class="designer-only-control w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 text-slate-700 dark:text-slate-200">
+                            <i data-lucide="upload" class="w-4 h-4 text-amber-500"></i> Mở file dự án (.json)
+                        </button>
+                        <div class="designer-only-control my-1 border-t border-slate-100 dark:border-slate-700"></div>
+                        <button id="clearBoardBtn" class="designer-only-control w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-rose-50 dark:hover:bg-rose-900/30 flex items-center gap-2.5 text-rose-600">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i> Xóa toàn bộ bảng trắng
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center: Undo / Redo & Grid / Theme Quick Controls -->
+        <div class="hidden lg:flex items-center gap-1 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl p-1.5 pointer-events-auto">
+            <button id="undoBtn" class="designer-only-control p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 transition" title="Hoàn tác (Ctrl+Z)">
+                <i data-lucide="undo-2" class="w-4 h-4"></i>
+            </button>
+            <button id="redoBtn" class="designer-only-control p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 transition" title="Làm lại (Ctrl+Y)">
+                <i data-lucide="redo-2" class="w-4 h-4"></i>
+            </button>
+            <div class="designer-only-control h-5 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1"></div>
+            <button id="toggleGridBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" title="Đổi kiểu nền lưới">
+                <i data-lucide="grid" class="w-4 h-4 text-indigo-500"></i>
+                <span id="gridTypeLabel">Lưới chấm</span>
+            </button>
+            <button id="toggleThemeBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition" title="Chế độ Sáng / Tối">
+                <i data-lucide="moon" id="themeIcon" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Right: Online Users, Discussion Drawer Toggle & Share Button -->
+        <div class="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl px-3 py-2 pointer-events-auto">
+            <!-- Active Collaborators Avatars -->
+            <div id="activeUsersList" class="flex -space-x-2 overflow-hidden items-center pr-1" title="Thành viên đang trực tuyến">
+                <!-- Populated dynamically -->
+            </div>
+            <button id="toggleDiscussionBtn" class="relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-900/40 dark:text-amber-200 dark:border-amber-700 transition cursor-pointer" title="Mở bảng thảo luận & comment">
+                <i data-lucide="message-square-text" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i>
+                <span class="hidden sm:inline">Thảo luận</span>
+                <span id="commentCountBadge" class="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold">0</span>
+            </button>
+            <button id="openShareModalBtn" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/30 transition cursor-pointer">
+                <i data-lucide="share-2" class="w-4 h-4"></i>
+                <span>Chia sẻ Online</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Viewer Read-Only Banner (Shown automatically when opened with ?role=comment) -->
+    <div id="viewerNoticeBanner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 bg-amber-500/95 text-white text-xs font-medium px-4 py-1.5 rounded-full shadow-lg flex items-center gap-2 pointer-events-auto">
+        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+        <span>Bản thiết kế gốc đã được <strong>khóa bảo vệ</strong>. Bạn có thể nhấn lên bản vẽ để <strong>Ghim Comment</strong> thảo luận!</span>
+    </div>
+
+    <!-- Left Floating Toolbar (Main Creative & Comment Tools) -->
+    <aside class="fixed left-3 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-1.5 bg-white/95 dark:bg-slate-800/95 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-xl rounded-2xl p-1.5 pointer-events-auto">
+        <button data-tool="select" class="designer-only-tool tool-btn active flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white shadow-sm transition relative group" title="Chọn & Di chuyển (V)">
+            <i data-lucide="mouse-pointer-2" class="w-5 h-5"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Chọn & Sửa (V)</span>
+        </button>
+
+        <button data-tool="pan" class="tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Kéo di chuyển bảng (H / Space)">
+            <i data-lucide="hand" class="w-5 h-5"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Kéo xem bảng (H)</span>
+        </button>
+
+        <!-- Pin Comment Tool (Available to BOTH Designer and Shared Commenters!) -->
+        <button data-tool="comment" class="tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-900/30 text-amber-600 dark:text-amber-400 transition relative group" title="Ghim Comment thảo luận lên vị trí bất kỳ (C)">
+            <i data-lucide="message-square-plus" class="w-5 h-5"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Ghim Comment (C)</span>
+        </button>
+
+        <div class="designer-only-tool w-6 h-[1px] bg-slate-200 dark:bg-slate-700 mx-auto my-0.5"></div>
+
+        <button data-tool="pen" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Bút vẽ tay tự do (P)">
+            <i data-lucide="pencil" class="w-5 h-5"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Bút vẽ tay (P)</span>
+        </button>
+
+        <button data-tool="arrow" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Mũi tên & Đường nối quy trình (A)">
+            <i data-lucide="arrow-up-right" class="w-5 h-5"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Mũi tên kết nối (A)</span>
+        </button>
+
+        <button data-tool="shape" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Hình khối (R)">
+            <i data-lucide="shapes" class="w-5 h-5"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Hình khối (R)</span>
+        </button>
+
+        <button data-tool="sticky" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Sticker Ghi chú nhiều màu sắc (S)">
+            <i data-lucide="sticky-note" class="w-5 h-5 text-amber-500"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Sticker Ghi chú (S)</span>
+        </button>
+
+        <button data-tool="text" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Chữ viết tay / Văn bản (T)">
+            <i data-lucide="type" class="w-5 h-5"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Chữ viết (T)</span>
+        </button>
+
+        <button id="openStampPickerBtn" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Kho Sticker & Biểu tượng Sketchnote">
+            <i data-lucide="smile-plus" class="w-5 h-5 text-pink-500"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Sticker Biểu tượng</span>
+        </button>
+
+        <button id="insertImageBtn" class="designer-only-tool flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Chèn hình ảnh từ máy (hoặc Ctrl+V)">
+            <i data-lucide="image-plus" class="w-5 h-5 text-emerald-500"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Chèn hình ảnh</span>
+        </button>
+
+        <div class="designer-only-tool w-6 h-[1px] bg-slate-200 dark:bg-slate-700 mx-auto my-0.5"></div>
+
+        <button data-tool="eraser" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-900/30 text-slate-700 dark:text-slate-200 hover:text-rose-600 transition relative group" title="Tẩy xóa đối tượng (E)">
+            <i data-lucide="eraser" class="w-5 h-5"></i>
+            <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Tẩy xóa (E)</span>
+        </button>
+    </aside>
+
+    <!-- Sub-toolbar / Tool Options Popover (Left-Center next to main toolbar) -->
+    <div id="toolOptionsPopover" class="hidden fixed left-16 top-1/2 -translate-y-1/2 z-30 bg-white/95 dark:bg-slate-800/95 glass-panel border border-slate-200 dark:border-slate-700 shadow-2xl rounded-2xl p-3.5 w-64 pointer-events-auto">
+        <!-- Dynamic content injected based on active tool (Sticky colors, Shape types, Stamp icons, Pen settings) -->
+    </div>
+
+    <!-- Right Contextual Properties Panel (Appears when an element is selected or drawing) -->
+    <aside id="propertiesPanel" class="hidden fixed right-3 top-20 z-30 w-64 bg-white/95 dark:bg-slate-800/95 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-2xl rounded-2xl p-4 pointer-events-auto max-h-[calc(100vh-140px)] overflow-y-auto">
+        <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100 dark:border-slate-700">
+            <span id="propPanelTitle" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Thuộc tính</span>
+            <button id="lockElementBtn" class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200" title="Khóa / Mở khóa vị trí phần tử">
+                <i data-lucide="unlock" id="lockIcon" class="w-3.5 h-3.5"></i>
+                <span id="lockBtnText">Khóa</span>
+            </button>
+        </div>
+
+        <div id="propLockedNotice" class="hidden mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-2">
+            <i data-lucide="lock" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+            <span>Phần tử này đang bị <strong>khóa</strong> để tránh xê dịch. Nhấn <strong>Mở khóa</strong> để chỉnh sửa.</span>
+        </div>
+
+        <div id="propControlsContainer" class="space-y-3.5">
+            <!-- Color Palette Section -->
+            <div id="propColorSection">
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Màu sắc chủ đạo</label>
+                <div id="propColorSwatches" class="grid grid-cols-6 gap-1.5">
+                    <!-- Swatches injected via JS -->
+                </div>
+            </div>
+
+            <!-- Fill / Background Color Section -->
+            <div id="propFillSection" class="hidden">
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Màu nền / Tô bên trong</label>
+                <div id="propFillSwatches" class="grid grid-cols-6 gap-1.5">
+                    <!-- Fill swatches injected via JS -->
+                </div>
+            </div>
+
+            <!-- Stroke Width / Font Size Section -->
+            <div id="propSizeSection">
+                <div class="flex justify-between text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    <span id="propSizeLabel">Độ dày nét</span>
+                    <span id="propSizeValue">4px</span>
+                </div>
+                <input id="propSizeSlider" type="range" min="1" max="32" value="4" class="w-full accent-indigo-600 cursor-pointer">
+            </div>
+
+            <!-- Font Family & Style (for Text & Sticky) -->
+            <div id="propFontSection" class="hidden space-y-2">
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300">Kiểu chữ</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button data-font="Patrick Hand" class="font-choice-btn px-2 py-1.5 rounded-lg border text-sm font-hand hover:border-indigo-500">Viết tay 1</button>
+                    <button data-font="Caveat" class="font-choice-btn px-2 py-1.5 rounded-lg border text-base font-caveat hover:border-indigo-500">Viết tay 2</button>
+                    <button data-font="Inter" class="font-choice-btn px-2 py-1.5 rounded-lg border text-xs font-sans col-span-2 hover:border-indigo-500">Chữ hiện đại (Inter)</button>
+                </div>
+                <div class="flex items-center justify-between pt-1">
+                    <span class="text-xs text-slate-600 dark:text-slate-300">Độ nghiêng tự nhiên</span>
+                    <button id="toggleTiltBtn" class="px-2.5 py-1 rounded-lg text-xs border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700">Bật / Tắt</button>
+                </div>
+            </div>
+
+            <!-- Arrow Style Section -->
+            <div id="propArrowSection" class="hidden space-y-2">
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300">Kiểu đường mũi tên</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button data-arrow="curved" class="arrow-style-btn px-2.5 py-1.5 rounded-lg border text-xs font-medium hover:border-indigo-500">Cong phác thảo</button>
+                    <button data-arrow="straight" class="arrow-style-btn px-2.5 py-1.5 rounded-lg border text-xs font-medium hover:border-indigo-500">Đường thẳng</button>
+                </div>
+                <div class="flex items-center justify-between pt-1">
+                    <span class="text-xs text-slate-600 dark:text-slate-300">Nét đứt</span>
+                    <input type="checkbox" id="arrowDashedCheck" class="rounded accent-indigo-600 w-4 h-4 cursor-pointer">
+                </div>
+            </div>
+
+            <!-- Opacity Slider -->
+            <div id="propOpacitySection">
+                <div class="flex justify-between text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    <span>Độ mờ (Opacity)</span>
+                    <span id="propOpacityValue">100%</span>
+                </div>
+                <input id="propOpacitySlider" type="range" min="15" max="100" value="100" class="w-full accent-indigo-600 cursor-pointer">
+            </div>
+
+            <!-- Layer Ordering & Actions -->
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-700 space-y-2">
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-300">Sắp xếp lớp & Thao tác</label>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button id="bringFrontBtn" class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
+                        <i data-lucide="bring-to-front" class="w-3.5 h-3.5"></i> Lên trên cùng
+                    </button>
+                    <button id="sendBackBtn" class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
+                        <i data-lucide="send-to-back" class="w-3.5 h-3.5"></i> Xuống dưới cùng
+                    </button>
+                    <button id="duplicateBtn" class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i> Nhân bản
+                    </button>
+                    <button id="deleteSelectedBtn" class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-xs font-medium transition">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Xóa bỏ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Right Discussion & Comment Drawer (Live Comments & Pinned Feedback Threads) -->
+    <aside id="discussionDrawer" class="hidden fixed right-3 top-20 bottom-16 z-30 w-80 max-w-[calc(100vw-24px)] bg-white/95 dark:bg-slate-800/95 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-2xl rounded-2xl flex flex-col pointer-events-auto overflow-hidden">
+        <div class="p-3.5 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-amber-50/50 dark:bg-amber-950/30">
+            <div class="flex items-center gap-2">
+                <i data-lucide="messages-square" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i>
+                <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">Thảo luận & Góp ý</h3>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Nhấn vào bản vẽ để ghim vị trí góp ý</p>
+                </div>
+            </div>
+            <button id="closeDiscussionBtn" class="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-500">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Quick Pin Mode Callout -->
+        <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-700/40 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-slate-600 dark:text-slate-300">Ghim nhận xét trực tiếp lên sơ đồ:</span>
+            <button id="activatePinCommentBtn" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm transition cursor-pointer">
+                <i data-lucide="map-pin" class="w-3 h-3"></i> Ghim ngay
+            </button>
+        </div>
+
+        <!-- Comment Threads List -->
+        <div id="commentListContainer" class="flex-1 overflow-y-auto p-3 space-y-3">
+            <!-- Populated dynamically with pinned threads & general chat messages -->
+        </div>
+
+        <!-- General Discussion / Reply Input Box -->
+        <div class="p-3 border-t border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 space-y-2">
+            <div id="replyingToBanner" class="hidden flex items-center justify-between text-[11px] bg-amber-50 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 px-2.5 py-1 rounded-lg">
+                <span id="replyingToLabel">Đang trả lời Ghim #1</span>
+                <button id="cancelReplyBtn" class="font-bold hover:text-rose-600">✕</button>
+            </div>
+            <div class="flex gap-1.5">
+                <input id="newCommentInput" type="text" placeholder="Nhập ý kiến thảo luận..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/50 text-xs focus:outline-none focus:border-amber-500">
+                <button id="sendCommentBtn" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center justify-center transition cursor-pointer" title="Gửi bình luận">
+                    <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Bottom Right Zoom & Navigation Controls -->
+    <div class="fixed bottom-3 right-3 z-30 flex items-center gap-1.5 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl p-1.5 pointer-events-auto">
+        <button id="zoomOutBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" title="Thu nhỏ (-)">
+            <i data-lucide="zoom-out" class="w-4 h-4"></i>
+        </button>
+        <button id="zoomResetBtn" class="px-2.5 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 min-w-[54px] text-center transition" title="Đặt lại tỷ lệ 100%">
+            100%
+        </button>
+        <button id="zoomInBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" title="Phóng to (+)">
+            <i data-lucide="zoom-in" class="w-4 h-4"></i>
+        </button>
+        <div class="h-5 w-[1px] bg-slate-200 dark:bg-slate-700 mx-0.5"></div>
+        <button id="fitContentBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" title="Căn giữa toàn bộ nội dung">
+            <i data-lucide="maximize-2" class="w-4 h-4"></i>
+        </button>
+    </div>
+
+    <!-- Bottom Left Helper Hint & Mobile Undo/Redo -->
+    <div class="fixed bottom-3 left-3 z-30 flex items-center gap-2 pointer-events-none">
+        <div class="designer-only-control flex lg:hidden items-center gap-1 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200 dark:border-slate-700 shadow-lg rounded-2xl p-1 pointer-events-auto">
+            <button id="mobileUndoBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">
+                <i data-lucide="undo-2" class="w-4 h-4"></i>
+            </button>
+            <button id="mobileRedoBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">
+                <i data-lucide="redo-2" class="w-4 h-4"></i>
+            </button>
+        </div>
+        <div id="bottomHelperHint" class="hidden sm:flex items-center gap-2 bg-white/80 dark:bg-slate-800/80 glass-panel border border-slate-200/70 dark:border-slate-700 rounded-xl px-3 py-1.5 text-[11px] text-slate-500 dark:text-slate-400 shadow-sm">
+            <span>💡 Mẹo: Kéo thả hoặc nhấn <kbd class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-700 rounded font-mono">Ctrl+V</kbd> để dán ảnh • Nhấp đúp vào chữ/sticker để sửa</span>
+        </div>
+    </div>
+
+    <!-- Hidden File Inputs -->
+    <input type="file" id="imageFileInput" accept="image/*" class="hidden">
+    <input type="file" id="jsonFileInput" accept=".json" class="hidden">
+
+    <!-- Modal: Online Sharing, Permissions & GitHub/Firebase Setup -->
+    <div id="shareModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4 my-auto">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                        <i data-lucide="users" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-base text-slate-900 dark:text-white">Chia sẻ Online & Phân quyền</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Bảo vệ bản thiết kế gốc khi gửi cho khách hàng / nhóm</p>
+                    </div>
+                </div>
+                <button id="closeShareModalBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Your Display Name -->
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tên hiển thị của bạn</label>
+                <div class="flex gap-2">
+                    <input id="userNameInput" type="text" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/50 text-sm focus:outline-none focus:border-indigo-500" placeholder="Nhập tên của bạn...">
+                    <button id="updateNameBtn" class="px-3.5 py-2 rounded-xl bg-slate-800 dark:bg-slate-600 text-white text-xs font-semibold hover:opacity-90 transition">Lưu tên</button>
+                </div>
+            </div>
+
+            <!-- Option 1: Comment-Only Share Link (Protects Original Design!) -->
+            <div class="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                        <i data-lucide="message-square-lock" class="w-4 h-4 text-amber-600"></i>
+                        1. Link Thảo luận & Comment (Khóa bản gốc)
+                    </span>
+                    <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900">Khuyên dùng</span>
+                </div>
+                <p class="text-[11px] text-slate-600 dark:text-slate-300">Người nhận link chỉ có thể xem sơ đồ, ghim comment và nhắn tin thảo luận — <strong>không thể sửa hay xóa bản vẽ gốc</strong>.</p>
+                <div class="flex gap-2">
+                    <input id="commentShareLinkInput" type="text" readonly class="flex-1 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300 focus:outline-none">
+                    <button id="copyCommentLinkBtn" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i> Sao chép
+                    </button>
+                </div>
+            </div>
+
+            <!-- Option 2: Full Co-Design Link -->
+            <div class="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/60 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
+                        <i data-lucide="pen-tool" class="w-4 h-4 text-indigo-600"></i>
+                        2. Link Đồng thiết kế (Toàn quyền chỉnh sửa)
+                    </span>
+                    <span id="modalRoomCode" class="font-mono font-bold text-xs text-indigo-600 dark:text-indigo-400 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-indigo-200">---</span>
+                </div>
+                <div class="flex gap-2">
+                    <input id="shareLinkInput" type="text" readonly class="flex-1 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300 focus:outline-none">
+                    <button id="copyShareLinkBtn" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i> Sao chép
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Server Sync Config (For GitHub Pages Real-time Online Mode) -->
+            <div class="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                        <i data-lucide="globe" class="w-4 h-4 text-emerald-500"></i>
+                        Server Online Firebase Realtime Database
+                    </span>
+                    <span id="firebaseConfigStatus" class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">🟢 Đã kết nối Firebase Online</span>
+                </div>
+                <p class="text-[11px] text-slate-600 dark:text-slate-300">Đã tích hợp sẵn cơ sở dữ liệu của anh — sẵn sàng chạy online thật ngay khi đưa lên <strong>GitHub Pages</strong>:</p>
+                <div class="flex gap-2">
+                    <input id="customFirebaseUrlInput" type="text" value="https://discussion-board-mb-default-rtdb.firebaseio.com" placeholder="https://discussion-board-mb-default-rtdb.firebaseio.com" class="flex-1 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-500">
+                    <button id="saveFirebaseUrlBtn" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 transition">Cập nhật</button>
+                </div>
+            </div>
+
+            <!-- Join Another Room -->
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center gap-2">
+                <input id="joinRoomInput" type="text" placeholder="Nhập mã phòng khác (VD: VN-8899)" class="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/50 text-xs font-mono uppercase focus:outline-none focus:border-indigo-500">
+                <button id="joinRoomBtn" class="px-3.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold transition">Vào phòng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Sketchnote & Brainstorming Templates -->
+    <div id="templatesModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl max-w-2xl w-full p-6 space-y-5">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-lg text-slate-900 dark:text-white">Thư viện Mẫu Sơ Đồ & Thảo Luận</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Chọn một mẫu có sẵn để bắt đầu nhanh (có hỗ trợ khóa khung hình)</p>
+                </div>
+                <button id="closeTemplatesModalBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Template 1: Affiliate Marketing Sketchnote Model (Inspired by reference) -->
+                <div class="template-card group border border-slate-200 dark:border-slate-700 hover:border-indigo-500 rounded-2xl p-4 cursor-pointer transition bg-slate-50/50 dark:bg-slate-700/30" data-template="affiliate">
+                    <div class="h-32 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-600 mb-3 flex items-center justify-center relative overflow-hidden">
+                        <div class="text-center p-2">
+                            <span class="inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-600 text-[10px] font-bold mb-1">SKETCHNOTE MẪU</span>
+                            <div class="font-hand text-xl font-bold text-slate-800 dark:text-slate-100">Affiliate Marketing Model</div>
+                            <div class="text-[11px] text-slate-400 mt-1">6 bước vòng tròn + Biểu tượng vẽ tay</div>
+                        </div>
+                    </div>
+                    <h4 class="font-bold text-sm text-slate-800 dark:text-white group-hover:text-indigo-600">Mô hình Tiếp thị Liên kết (Sketchnote)</h4>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Sơ đồ quy trình vẽ tay trực quan kèm biểu tượng minh họa và ghi chú.</p>
+                </div>
+
+                <!-- Template 2: Brainstorming Kanban / Sticky Note Board -->
+                <div class="template-card group border border-slate-200 dark:border-slate-700 hover:border-indigo-500 rounded-2xl p-4 cursor-pointer transition bg-slate-50/50 dark:bg-slate-700/30" data-template="brainstorm">
+                    <div class="h-32 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-600 mb-3 flex items-center justify-center p-3 gap-2">
+                        <div class="w-16 h-20 bg-amber-200 rounded shadow-sm -rotate-3 p-1.5 text-[9px] font-hand text-slate-800">Ý tưởng mới #1</div>
+                        <div class="w-16 h-20 bg-pink-200 rounded shadow-sm rotate-2 p-1.5 text-[9px] font-hand text-slate-800">Cần thảo luận</div>
+                        <div class="w-16 h-20 bg-emerald-200 rounded shadow-sm -rotate-1 p-1.5 text-[9px] font-hand text-slate-800">Đã chốt ✓</div>
+                    </div>
+                    <h4 class="font-bold text-sm text-slate-800 dark:text-white group-hover:text-indigo-600">Bảng Thảo luận Nhóm (Sticky Notes)</h4>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">3 cột phân loại ý tưởng với khung được khóa sẵn và các sticker nhiều màu sắc.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Toast Notification -->
+    <div id="toastNotification" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+        <div class="bg-slate-900/95 text-white text-xs font-medium px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
+            <span id="toastMessage">Thông báo</span>
+        </div>
+    </div>
+
+    <!-- Main Application Script with Firebase Realtime Collaboration -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. GLOBAL STATE & CONFIGURATION
+        // ==========================================
+        const DEFAULT_FIREBASE_URL = "https://discussion-board-mb-default-rtdb.firebaseio.com";
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sketchboard-vn-app';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let isFirebaseReady = false;
+        let customRtdbUrl = localStorage.getItem('sketchboard_rtdb_url') || DEFAULT_FIREBASE_URL;
+        let rtdbPollTimer = null;
+
+        // Parse URL Query Params & Hash for Room ID and Role ('edit' vs 'comment')
+        function getUrlParams() {
+            const params = new URLSearchParams(window.location.search);
+            const hashRaw = window.location.hash.replace('#', '').trim();
+            let room = params.get('room') || '';
+            let role = params.get('role') || '';
+
+            // Also support hash format like #VN-1234&role=comment or #VN-1234
+            if (!room && hashRaw) {
+                const parts = hashRaw.split('&');
+                room = parts[0];
+                if (parts[1] && parts[1].startsWith('role=')) {
+                    role = parts[1].split('=')[1];
+                }
+            }
+
+            if (!room || room.length < 3) {
+                room = 'VN-' + Math.floor(1000 + Math.random() * 9000);
+            }
+            return {
+                roomId: room.toUpperCase(),
+                role: role === 'comment' ? 'comment' : 'edit'
+            };
+        }
+
+        const initialParams = getUrlParams();
+        let currentRoomId = initialParams.roomId;
+        let currentUserRole = initialParams.role; // 'edit' (Owner/Designer) or 'comment' (Viewer/Commenter)
+        let isCommenterOnly = currentUserRole === 'comment';
+
+        let userDisplayName = (isCommenterOnly ? 'Khách #' : 'Thiết kế #') + Math.floor(100 + Math.random() * 899);
+        const userColorPalette = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899'];
+        const myUserColor = userColorPalette[Math.floor(Math.random() * userColorPalette.length)];
+
+        // BroadcastChannel for instant multi-tab sync even without backend
+        const localChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sketchboard_sync_' + currentRoomId) : null;
+
+        // Canvas & Viewport State
+        const canvas = document.getElementById('boardCanvas');
+        const ctx = canvas.getContext('2d');
+        let dpr = window.devicePixelRatio || 1;
+
+        const state = {
+            elements: [], // Array of base design objects (Protected in 'comment' mode!)
+            comments: [], // Array of pinned comment threads & discussion items: { id, number, x, y, author, color, text, createdAt, resolved, replies: [] }
+            activeCommentId: null, // Currently selected comment pin
+            replyingToCommentId: null,
+            selectedIds: [], // Currently selected element IDs
+            tool: isCommenterOnly ? 'comment' : 'select', // select, pan, comment, pen, arrow, shape, sticky, text, stamp, eraser
+            subTool: {
+                stickyColor: '#fef08a', // Soft yellow
+                shapeType: 'rect', // rect, circle, diamond, bubble
+                stampType: 'lightbulb', // lightbulb, cart, chart, megaphone, users, website, target, check, star
+                strokeColor: '#1e293b',
+                fillColor: 'transparent',
+                strokeWidth: 4,
+                fontFamily: 'Patrick Hand',
+                fontSize: 24,
+                arrowStyle: 'curved',
+                arrowDashed: false
+            },
+            camera: {
+                x: 0,
+                y: 0,
+                zoom: 1
+            },
+            gridMode: 'dots', // 'dots', 'lines', 'none'
+            darkMode: false,
+            boardTitle: 'Sơ đồ Thảo luận Dự án',
+            history: [],
+            historyIndex: -1,
+            isSyncingFromRemote: false
+        };
+
+        // Image Cache for rendered images
+        const imageCache = new Map();
+
+        // Interaction State
+        let isDragging = false;
+        let dragMode = null; // 'pan', 'move', 'resize', 'rotate', 'draw', 'marquee'
+        let activeHandle = null; // 'nw', 'ne', 'se', 'sw', 'rotate'
+        let dragStartWorld = { x: 0, y: 0 };
+        let dragStartScreen = { x: 0, y: 0 };
+        let initialElementsSnapshot = [];
+        let currentDrawingElement = null;
+        let marqueeBox = null;
+        let spacePressed = false;
+        let lastCursorBroadcast = 0;
+        let remoteCursors = {}; // userId -> { name, color, x, y, updatedAt }
+
+        // Color Presets
+        const STROKE_COLORS = [
+            '#1e293b', '#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4',
+            '#3b82f6', '#8b5cf6', '#ec4899', '#64748b', '#ffffff', '#0f172a'
+        ];
+        const STICKY_COLORS = [
+            { name: 'Vàng chanh', bg: '#fef08a', border: '#eab308' },
+            { name: 'Hồng phấn', bg: '#fbcfe8', border: '#ec4899' },
+            { name: 'Xanh trời', bg: '#bae6fd', border: '#0284c7' },
+            { name: 'Xanh lá', bg: '#bbf7d0', border: '#16a34a' },
+            { name: 'Tím oải hương', bg: '#e9d5ff', border: '#9333ea' },
+            { name: 'Cam đào', bg: '#fed7aa', border: '#ea580c' }
+        ];
+
+        // Sketchnote Stamp Definitions (Hand-drawn vector paths drawn via Canvas)
+        const SKETCH_STAMPS = [
+            { id: 'lightbulb', label: 'Ý tưởng' },
+            { id: 'cart', label: 'Mua hàng' },
+            { id: 'chart', label: 'Tăng trưởng' },
+            { id: 'megaphone', label: 'Quảng bá' },
+            { id: 'users', label: 'Khách hàng' },
+            { id: 'website', label: 'Website' },
+            { id: 'target', label: 'Mục tiêu' },
+            { id: 'check', label: 'Hoàn thành' },
+            { id: 'star', label: 'Nổi bật' }
+        ];
+
+        // ==========================================
+        // 2. UTILITY FUNCTIONS
+        // ==========================================
+        function generateId() {
+            return 'el_' + Date.now().toString(36) + '_' + Math.random().toString(36).substr(2, 5);
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toastNotification');
+            document.getElementById('toastMessage').textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2600);
+        }
+
+        function screenToWorld(sx, sy) {
+            return {
+                x: (sx - state.camera.x) / state.camera.zoom,
+                y: (sy - state.camera.y) / state.camera.zoom
+            };
+        }
+
+        function worldToScreen(wx, wy) {
+            return {
+                x: wx * state.camera.zoom + state.camera.x,
+                y: wy * state.camera.zoom + state.camera.y
+            };
+        }
+
+        function cloneElements(els) {
+            return JSON.parse(JSON.stringify(els));
+        }
+
+        // ==========================================
+        // 3. HISTORY (UNDO / REDO) & SYNC
+        // ==========================================
+        function pushHistory() {
+            if (state.isSyncingFromRemote || isCommenterOnly) return;
+            const snapshot = cloneElements(state.elements);
+            state.history = state.history.slice(0, state.historyIndex + 1);
+            state.history.push(snapshot);
+            if (state.history.length > 40) state.history.shift();
+            state.historyIndex = state.history.length - 1;
+            updateHistoryButtons();
+            scheduleCloudSave();
+        }
+
+        function undo() {
+            if (isCommenterOnly) return;
+            if (state.historyIndex > 0) {
+                state.historyIndex--;
+                state.elements = cloneElements(state.history[state.historyIndex]);
+                state.selectedIds = [];
+                updatePropertiesPanel();
+                updateHistoryButtons();
+                render();
+                scheduleCloudSave();
+                showToast('Đã hoàn tác');
+            }
+        }
+
+        function redo() {
+            if (isCommenterOnly) return;
+            if (state.historyIndex < state.history.length - 1) {
+                state.historyIndex++;
+                state.elements = cloneElements(state.history[state.historyIndex]);
+                state.selectedIds = [];
+                updatePropertiesPanel();
+                updateHistoryButtons();
+                render();
+                scheduleCloudSave();
+                showToast('Đã làm lại');
+            }
+        }
+
+        function updateHistoryButtons() {
+            const canUndo = state.historyIndex > 0;
+            const canRedo = state.historyIndex < state.history.length - 1;
+            document.getElementById('undoBtn').disabled = !canUndo;
+            document.getElementById('redoBtn').disabled = !canRedo;
+            document.getElementById('mobileUndoBtn').disabled = !canUndo;
+            document.getElementById('mobileRedoBtn').disabled = !canRedo;
+        }
+
+        // Apply Role UI Restrictions (Lock Base Design for Commenters!)
+        function applyRolePermissionsUI() {
+            isCommenterOnly = currentUserRole === 'comment';
+            const roleBadge = document.getElementById('roleModeBadge');
+            const roleText = document.getElementById('roleModeText');
+            const titleInput = document.getElementById('boardTitleInput');
+            const viewerBanner = document.getElementById('viewerNoticeBanner');
+            const bottomHint = document.getElementById('bottomHelperHint');
+
+            if (isCommenterOnly) {
+                roleBadge.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200';
+                roleBadge.innerHTML = `<i data-lucide="message-square-lock" class="w-3 h-3"></i><span>Khách thảo luận (Chỉ Comment)</span>`;
+                titleInput.readOnly = true;
+                titleInput.title = 'Chỉ chủ phòng mới có thể đổi tên bảng';
+                viewerBanner.classList.remove('hidden');
+
+                // Hide all design-modifying tools from Commenters
+                document.querySelectorAll('.designer-only-tool, .designer-only-control').forEach(el => {
+                    el.classList.add('hidden');
+                });
+
+                // Open Discussion Drawer automatically for Commenters
+                document.getElementById('discussionDrawer').classList.remove('hidden');
+                setTool('comment');
+                bottomHint.innerHTML = `<span>💬 Chế độ Thảo luận: Nhấn vào vị trí bất kỳ trên sơ đồ để <strong>Ghim Comment</strong> góp ý • Kéo chuột để di chuyển góc nhìn</span>`;
+            } else {
+                roleBadge.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300';
+                roleBadge.innerHTML = `<i data-lucide="shield-check" class="w-3 h-3"></i><span>Chủ phòng (Thiết kế)</span>`;
+                titleInput.readOnly = false;
+                viewerBanner.classList.add('hidden');
+
+                document.querySelectorAll('.designer-only-tool, .designer-only-control').forEach(el => {
+                    el.classList.remove('hidden');
+                });
+            }
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 4. FIREBASE REALTIME COLLABORATION (BUILT-IN + GITHUB RTDB REST)
+        // ==========================================
+        let saveTimeout = null;
+        let unsubscribeBoard = null;
+        let unsubscribePresence = null;
+
+        async function initFirebase() {
+            applyRolePermissionsUI();
+            document.getElementById('customFirebaseUrlInput').value = customRtdbUrl;
+
+            // Listen to same-browser tabs via BroadcastChannel
+            if (localChannel) {
+                localChannel.onmessage = (ev) => {
+                    if (ev.data?.type === 'SYNC_STATE') {
+                        state.isSyncingFromRemote = true;
+                        if (ev.data.elements && isCommenterOnly) {
+                            state.elements = ev.data.elements;
+                        } else if (ev.data.elements && !isCommenterOnly) {
+                            state.elements = ev.data.elements;
+                        }
+                        if (ev.data.comments) {
+                            state.comments = ev.data.comments;
+                            renderCommentsList();
+                        }
+                        if (ev.data.title) {
+                            state.boardTitle = ev.data.title;
+                            document.getElementById('boardTitleInput').value = ev.data.title;
+                        }
+                        render();
+                        state.isSyncingFromRemote = false;
+                    }
+                };
+            }
+
+            try {
+                // Prioritize the configured Realtime Database URL so GitHub Pages & local runs sync directly to the user's database
+                if (customRtdbUrl) {
+                    connectToCustomRtdb(currentRoomId);
+                    return;
+                }
+
+                if (typeof __firebase_config === 'undefined') {
+                    updateSyncBadge('Chế độ Offline / Cục bộ', 'amber');
+                    loadLocalFallbackBoard();
+                    return;
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                if (currentUser) {
+                    isFirebaseReady = true;
+                    connectToRoom(currentRoomId);
+                }
+            } catch (err) {
+                console.error('Firebase init error:', err);
+                updateSyncBadge('Lưu cục bộ', 'amber');
+                loadLocalFallbackBoard();
+            }
+        }
+
+        function loadLocalFallbackBoard() {
+            const saved = localStorage.getItem('sketchboard_data_' + currentRoomId);
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    state.elements = parsed.elements || [];
+                    state.comments = parsed.comments || [];
+                    if (parsed.title) {
+                        state.boardTitle = parsed.title;
+                        document.getElementById('boardTitleInput').value = parsed.title;
+                    }
+                    renderCommentsList();
+                    render();
+                    return;
+                } catch (e) {}
+            }
+            loadDefaultStarterBoard();
+        }
+
+        function updateSyncBadge(text, color = 'emerald') {
+            const badge = document.getElementById('syncStatusBadge');
+            const label = document.getElementById('syncStatusText');
+            label.textContent = text;
+            if (color === 'emerald') {
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300';
+            } else if (color === 'indigo') {
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300';
+            } else {
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300';
+            }
+        }
+
+        function buildShareUrls(roomId) {
+            const baseUrl = window.location.origin + window.location.pathname;
+            const rtdbParam = (customRtdbUrl && customRtdbUrl !== DEFAULT_FIREBASE_URL)
+                ? `&rtdb=${encodeURIComponent(customRtdbUrl)}`
+                : '';
+            return {
+                commentUrl: `${baseUrl}?room=${roomId}&role=comment${rtdbParam}`,
+                editUrl: `${baseUrl}?room=${roomId}&role=edit${rtdbParam}`
+            };
+        }
+
+        // Support passing ?rtdb=... in shared URL so guests auto-connect on GitHub Pages!
+        const urlRtdbParam = new URLSearchParams(window.location.search).get('rtdb');
+        if (urlRtdbParam) {
+            customRtdbUrl = urlRtdbParam;
+            localStorage.setItem('sketchboard_rtdb_url', customRtdbUrl);
+        }
+
+        function connectToCustomRtdb(roomId) {
+            currentRoomId = roomId.toUpperCase();
+            document.getElementById('roomCodeDisplay').textContent = currentRoomId;
+            document.getElementById('modalRoomCode').textContent = currentRoomId;
+            const urls = buildShareUrls(currentRoomId);
+            document.getElementById('commentShareLinkInput').value = urls.commentUrl;
+            document.getElementById('shareLinkInput').value = urls.editUrl;
+
+            const cleanBase = customRtdbUrl.replace(/\/+$/, '');
+            const endpoint = `${cleanBase}/rooms/${currentRoomId}.json`;
+            updateSyncBadge('🟢 Online (Firebase)', 'emerald');
+            document.getElementById('firebaseConfigStatus').textContent = '🟢 Đã kết nối Firebase Online';
+
+            if (rtdbPollTimer) clearInterval(rtdbPollTimer);
+
+            const fetchRemoteRtdb = async (isInitial = false) => {
+                try {
+                    const res = await fetch(endpoint);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const data = await res.json();
+                    updateSyncBadge('🟢 Online (Firebase)', 'emerald');
+                    document.getElementById('firebaseConfigStatus').textContent = '🟢 Đã kết nối Firebase Online';
+                    if (data) {
+                        state.isSyncingFromRemote = true;
+                        if (data.title && document.activeElement !== document.getElementById('boardTitleInput')) {
+                            state.boardTitle = data.title;
+                            document.getElementById('boardTitleInput').value = data.title;
+                        }
+                        if (data.elementsJson) {
+                            state.elements = JSON.parse(data.elementsJson);
+                            if (isInitial) {
+                                state.history = [cloneElements(state.elements)];
+                                state.historyIndex = 0;
+                                updateHistoryButtons();
+                            }
+                        }
+                        if (data.commentsJson) {
+                            state.comments = JSON.parse(data.commentsJson);
+                            renderCommentsList();
+                        }
+                        render();
+                        state.isSyncingFromRemote = false;
+                    } else if (isInitial && !isCommenterOnly) {
+                        loadDefaultStarterBoard();
+                        saveToCustomRtdb();
+                    }
+                } catch (e) {
+                    console.error('RTDB fetch error:', e);
+                    updateSyncBadge('⚠️ Lỗi quyền RTDB', 'amber');
+                    document.getElementById('firebaseConfigStatus').textContent = '⚠️ Kiểm tra Rules đọc/ghi trên Firebase';
+                }
+            };
+
+            fetchRemoteRtdb(true);
+            rtdbPollTimer = setInterval(() => fetchRemoteRtdb(false), 1800);
+        }
+
+        async function saveToCustomRtdb() {
+            if (!customRtdbUrl) return;
+            const cleanBase = customRtdbUrl.replace(/\/+$/, '');
+            const endpoint = `${cleanBase}/rooms/${currentRoomId}.json`;
+            try {
+                // Commenters ONLY patch commentsJson, NEVER overwriting base design elementsJson!
+                const payload = isCommenterOnly
+                    ? { commentsJson: JSON.stringify(state.comments), updatedAt: Date.now() }
+                    : {
+                        title: state.boardTitle,
+                        elementsJson: JSON.stringify(state.elements),
+                        commentsJson: JSON.stringify(state.comments),
+                        updatedAt: Date.now()
+                    };
+
+                const res = await fetch(endpoint, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                updateSyncBadge('🟢 Online (Firebase)', 'emerald');
+            } catch (e) {
+                console.error('RTDB save error:', e);
+                updateSyncBadge('⚠️ Lỗi lưu Firebase', 'amber');
+            }
+        }
+
+        function connectToRoom(roomId) {
+            currentRoomId = roomId.toUpperCase();
+            document.getElementById('roomCodeDisplay').textContent = currentRoomId;
+            document.getElementById('modalRoomCode').textContent = currentRoomId;
+
+            const urls = buildShareUrls(currentRoomId);
+            document.getElementById('commentShareLinkInput').value = urls.commentUrl;
+            document.getElementById('shareLinkInput').value = urls.editUrl;
+
+            if (customRtdbUrl && !isFirebaseReady) {
+                connectToCustomRtdb(currentRoomId);
+                return;
+            }
+
+            if (!isFirebaseReady || !currentUser || !db) return;
+
+            if (unsubscribeBoard) unsubscribeBoard();
+            if (unsubscribePresence) unsubscribePresence();
+
+            updateSyncBadge('Đang kết nối...', 'indigo');
+
+            // Strict Rule 1 Path: /artifacts/{appId}/public/data/boards/{roomId}
+            const boardDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'boards', currentRoomId);
+            let isFirstSnapshot = true;
+
+            unsubscribeBoard = onSnapshot(boardDocRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (isFirstSnapshot || data.lastUpdatedBy !== currentUser.uid) {
+                        state.isSyncingFromRemote = true;
+                        if (data.title && document.activeElement !== document.getElementById('boardTitleInput')) {
+                            state.boardTitle = data.title;
+                            document.getElementById('boardTitleInput').value = data.title;
+                        }
+                        if (data.elementsJson) {
+                            try {
+                                const parsed = JSON.parse(data.elementsJson);
+                                state.elements = parsed;
+                                if (isFirstSnapshot) {
+                                    state.history = [cloneElements(parsed)];
+                                    state.historyIndex = 0;
+                                    updateHistoryButtons();
+                                }
+                            } catch (e) {
+                                console.error('Parse remote elements failed', e);
+                            }
+                        }
+                        if (data.commentsJson) {
+                            try {
+                                state.comments = JSON.parse(data.commentsJson);
+                                renderCommentsList();
+                            } catch (e) {
+                                console.error('Parse remote comments failed', e);
+                            }
+                        }
+                        render();
+                        state.isSyncingFromRemote = false;
+                    }
+                    updateSyncBadge('Đồng bộ Online', 'emerald');
+                } else if (isFirstSnapshot && !isCommenterOnly) {
+                    loadDefaultStarterBoard();
+                    saveBoardToCloud();
+                }
+                isFirstSnapshot = false;
+            }, (err) => {
+                console.error('Board snapshot error:', err);
+                updateSyncBadge('Lỗi đồng bộ', 'amber');
+            });
+
+            // Presence & Live Cursors collection
+            const presenceColRef = collection(db, 'artifacts', appId, 'public', 'data', `presence_${currentRoomId}`);
+            updateMyPresence(0, 0);
+
+            unsubscribePresence = onSnapshot(presenceColRef, (snapshot) => {
+                const now = Date.now();
+                const activeUsers = [];
+                remoteCursors = {};
+
+                snapshot.forEach((docSnap) => {
+                    const p = docSnap.data();
+                    if (now - (p.updatedAt || 0) < 45000) {
+                        activeUsers.push(p);
+                        if (p.uid !== currentUser.uid) {
+                            remoteCursors[p.uid] = p;
+                        }
+                    }
+                });
+
+                renderActiveUsersAvatars(activeUsers);
+                render();
+            });
+        }
+
+        function scheduleCloudSave() {
+            // Save local copy & broadcast to open tabs immediately
+            try {
+                localStorage.setItem('sketchboard_data_' + currentRoomId, JSON.stringify({
+                    title: state.boardTitle,
+                    elements: state.elements,
+                    comments: state.comments
+                }));
+                if (localChannel) {
+                    localChannel.postMessage({
+                        type: 'SYNC_STATE',
+                        title: state.boardTitle,
+                        elements: isCommenterOnly ? null : state.elements,
+                        comments: state.comments
+                    });
+                }
+            } catch (e) {}
+
+            if (customRtdbUrl && !isFirebaseReady) {
+                clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(() => saveToCustomRtdb(), 300);
+                return;
+            }
+
+            if (!isFirebaseReady || !currentUser) return;
+            updateSyncBadge('Đang lưu...', 'indigo');
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                saveBoardToCloud();
+            }, 300);
+        }
+
+        async function saveBoardToCloud() {
+            if (!isFirebaseReady || !currentUser || !db) return;
+            try {
+                const boardDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'boards', currentRoomId);
+
+                // Security Enforcement: Commenters can ONLY update commentsJson, NEVER base elementsJson or title!
+                if (isCommenterOnly) {
+                    await setDoc(boardDocRef, {
+                        commentsJson: JSON.stringify(state.comments),
+                        lastUpdatedBy: currentUser.uid,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                    updateSyncBadge('Đã gửi bình luận', 'emerald');
+                    return;
+                }
+
+                const serialized = JSON.stringify(state.elements);
+                if (serialized.length > 900000) {
+                    showToast('Cảnh báo: Dung lượng hình ảnh quá lớn để đồng bộ online.');
+                    updateSyncBadge('Quá giới hạn dung lượng', 'amber');
+                    return;
+                }
+                await setDoc(boardDocRef, {
+                    title: state.boardTitle,
+                    elementsJson: serialized,
+                    commentsJson: JSON.stringify(state.comments),
+                    lastUpdatedBy: currentUser.uid,
+                    updatedAt: Date.now()
+                }, { merge: true });
+                updateSyncBadge('Đồng bộ Online', 'emerald');
+            } catch (err) {
+                console.error('Save board error:', err);
+                updateSyncBadge('Chưa lưu được', 'amber');
+            }
+        }
+
+        async function updateMyPresence(wx, wy) {
+            if (!isFirebaseReady || !currentUser || !db) return;
+            try {
+                const myDocRef = doc(db, 'artifacts', appId, 'public', 'data', `presence_${currentRoomId}`, currentUser.uid);
+                await setDoc(myDocRef, {
+                    uid: currentUser.uid,
+                    name: userDisplayName,
+                    color: myUserColor,
+                    x: Math.round(wx),
+                    y: Math.round(wy),
+                    updatedAt: Date.now()
+                });
+            } catch (e) {
+                // Silent fail for cursor broadcast
+            }
+        }
+
+        // Heartbeat presence every 15s
+        setInterval(() => {
+            if (isFirebaseReady && currentUser) {
+                updateMyPresence(dragStartWorld.x, dragStartWorld.y);
+            }
+        }, 15000);
+
+        function renderActiveUsersAvatars(users) {
+            const container = document.getElementById('activeUsersList');
+            container.innerHTML = '';
+            users.slice(0, 5).forEach(u => {
+                const badge = document.createElement('div');
+                const initial = (u.name || 'U').charAt(0).toUpperCase();
+                badge.className = 'w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold ring-2 ring-white dark:ring-slate-800 shadow-sm';
+                badge.style.backgroundColor = u.color || '#6366f1';
+                badge.title = u.uid === currentUser?.uid ? `${u.name} (Bạn)` : u.name;
+                badge.textContent = initial;
+                container.appendChild(badge);
+            });
+            if (users.length > 5) {
+                const more = document.createElement('div');
+                more.className = 'w-7 h-7 rounded-full flex items-center justify-center bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold ring-2 ring-white dark:ring-slate-800';
+                more.textContent = `+${users.length - 5}`;
+                container.appendChild(more);
+            }
+        }
+
+        // ==========================================
+        // 5. STARTER TEMPLATES (SKETCHNOTE & BRAINSTORM)
+        // ==========================================
+        function loadTemplate(templateKey, replaceCurrent = true) {
+            let newElements = [];
+
+            if (templateKey === 'affiliate') {
+                // Recreate the visual Sketchnote "Affiliate Marketing Model" from the reference image!
+                newElements = [
+                    // Locked Background Frame Card
+                    {
+                        id: generateId(), type: 'shape', shapeType: 'rect',
+                        x: 120, y: 80, width: 880, height: 600,
+                        strokeColor: '#cbd5e1', fillColor: '#ffffff', strokeWidth: 3,
+                        opacity: 1, locked: true, rotation: 0
+                    },
+                    // Center Title
+                    {
+                        id: generateId(), type: 'text',
+                        x: 365, y: 315, width: 390, height: 110,
+                        text: 'Affiliate Marketing\nModel',
+                        fontFamily: 'Patrick Hand', fontSize: 44, strokeColor: '#0f172a',
+                        opacity: 1, locked: false, rotation: 0
+                    },
+                    // Red underline accents under title
+                    {
+                        id: generateId(), type: 'arrow', arrowStyle: 'straight', arrowDashed: false,
+                        x: 375, y: 372, width: 350, height: 0, noArrowHead: true,
+                        strokeColor: '#f87171', strokeWidth: 7, opacity: 0.85, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'arrow', arrowStyle: 'straight', arrowDashed: false,
+                        x: 495, y: 428, width: 120, height: 0, noArrowHead: true,
+                        strokeColor: '#f87171', strokeWidth: 7, opacity: 0.85, locked: false
+                    },
+                    // Step 1: Website (Left)
+                    {
+                        id: generateId(), type: 'stamp', stampType: 'website',
+                        x: 185, y: 270, width: 95, height: 95,
+                        strokeColor: '#0f172a', fillColor: '#38bdf8', strokeWidth: 3, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 150, y: 375, width: 180, height: 60,
+                        text: 'Website tiếp nhận\nkhách truy cập',
+                        fontFamily: 'Patrick Hand', fontSize: 20, strokeColor: '#1e293b', opacity: 1, locked: false
+                    },
+                    // Step 2: Shopping Cart (Top Left)
+                    {
+                        id: generateId(), type: 'stamp', stampType: 'cart',
+                        x: 355, y: 115, width: 95, height: 95,
+                        strokeColor: '#0f172a', fillColor: '#f87171', strokeWidth: 3, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 325, y: 215, width: 185, height: 60,
+                        text: 'Khách hàng mua\nsản phẩm & dịch vụ',
+                        fontFamily: 'Patrick Hand', fontSize: 20, strokeColor: '#1e293b', opacity: 1, locked: false
+                    },
+                    // Step 3: Growth Chart (Top Right)
+                    {
+                        id: generateId(), type: 'stamp', stampType: 'chart',
+                        x: 645, y: 115, width: 105, height: 95,
+                        strokeColor: '#0f172a', fillColor: '#38bdf8', strokeWidth: 3, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 615, y: 215, width: 195, height: 60,
+                        text: 'Affiliate nhận hoa hồng\nkhi doanh số tăng',
+                        fontFamily: 'Patrick Hand', fontSize: 20, strokeColor: '#1e293b', opacity: 1, locked: false
+                    },
+                    // Step 4: Relationships / Network (Right)
+                    {
+                        id: generateId(), type: 'stamp', stampType: 'users',
+                        x: 820, y: 270, width: 105, height: 95,
+                        strokeColor: '#0f172a', fillColor: '#f87171', strokeWidth: 3, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 790, y: 375, width: 190, height: 60,
+                        text: 'Kết nối đối tác &\ndoanh nghiệp',
+                        fontFamily: 'Patrick Hand', fontSize: 20, strokeColor: '#1e293b', opacity: 1, locked: false
+                    },
+                    // Step 5: Megaphone (Bottom Right)
+                    {
+                        id: generateId(), type: 'stamp', stampType: 'megaphone',
+                        x: 650, y: 475, width: 95, height: 90,
+                        strokeColor: '#0f172a', fillColor: '#38bdf8', strokeWidth: 3, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 625, y: 570, width: 185, height: 60,
+                        text: 'Quảng bá sản phẩm\nđến cộng đồng',
+                        fontFamily: 'Patrick Hand', fontSize: 20, strokeColor: '#1e293b', opacity: 1, locked: false
+                    },
+                    // Step 6: Users interacting (Bottom Left)
+                    {
+                        id: generateId(), type: 'stamp', stampType: 'users',
+                        x: 350, y: 475, width: 95, height: 90,
+                        strokeColor: '#0f172a', fillColor: '#38bdf8', strokeWidth: 3, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 325, y: 570, width: 185, height: 60,
+                        text: 'Người dùng tương tác\nvới quảng cáo',
+                        fontFamily: 'Patrick Hand', fontSize: 20, strokeColor: '#1e293b', opacity: 1, locked: false
+                    },
+                    // Curved Cycle Arrows connecting the 6 nodes
+                    {
+                        id: generateId(), type: 'arrow', arrowStyle: 'curved', arrowDashed: false,
+                        x: 245, y: 245, width: 90, height: -65,
+                        strokeColor: '#0f172a', strokeWidth: 4, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'arrow', arrowStyle: 'curved', arrowDashed: false,
+                        x: 495, y: 145, width: 120, height: 0,
+                        strokeColor: '#0f172a', strokeWidth: 4, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'arrow', arrowStyle: 'curved', arrowDashed: false,
+                        x: 780, y: 180, width: 80, height: 70,
+                        strokeColor: '#0f172a', strokeWidth: 4, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'arrow', arrowStyle: 'curved', arrowDashed: false,
+                        x: 845, y: 455, width: -85, height: 65,
+                        strokeColor: '#0f172a', strokeWidth: 4, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'arrow', arrowStyle: 'curved', arrowDashed: false,
+                        x: 605, y: 535, width: -125, height: 0,
+                        strokeColor: '#0f172a', strokeWidth: 4, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'arrow', arrowStyle: 'curved', arrowDashed: false,
+                        x: 310, y: 520, width: -80, height: -70,
+                        strokeColor: '#0f172a', strokeWidth: 4, opacity: 1, locked: false
+                    },
+                    // Helpful Sticky Note on the side
+                    {
+                        id: generateId(), type: 'sticky',
+                        x: 1035, y: 110, width: 210, height: 210,
+                        fillColor: '#fef08a', strokeColor: '#eab308', text: '💡 Ghi chú:\nKhung nền trắng đã được KHÓA (biểu tượng ổ khóa).\n\nBạn có thể thêm sticker hoặc vẽ tự do lên trên!',
+                        fontFamily: 'Patrick Hand', fontSize: 21, tilt: 0.04, opacity: 1, locked: false
+                    }
+                ];
+            } else if (templateKey === 'brainstorm') {
+                newElements = [
+                    // 3 Locked Columns
+                    {
+                        id: generateId(), type: 'shape', shapeType: 'rect',
+                        x: 100, y: 100, width: 300, height: 540,
+                        strokeColor: '#eab308', fillColor: '#fefce8', strokeWidth: 2, opacity: 1, locked: true
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 130, y: 115, width: 240, height: 45,
+                        text: '💡 Ý TƯỞNG MỚI', fontFamily: 'Inter', fontSize: 22, strokeColor: '#a16207', opacity: 1, locked: true
+                    },
+                    {
+                        id: generateId(), type: 'shape', shapeType: 'rect',
+                        x: 430, y: 100, width: 300, height: 540,
+                        strokeColor: '#ec4899', fillColor: '#fdf2f8', strokeWidth: 2, opacity: 1, locked: true
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 460, y: 115, width: 240, height: 45,
+                        text: '🔥 ĐANG THẢO LUẬN', fontFamily: 'Inter', fontSize: 22, strokeColor: '#be185d', opacity: 1, locked: true
+                    },
+                    {
+                        id: generateId(), type: 'shape', shapeType: 'rect',
+                        x: 760, y: 100, width: 300, height: 540,
+                        strokeColor: '#16a34a', fillColor: '#f0fdf4', strokeWidth: 2, opacity: 1, locked: true
+                    },
+                    {
+                        id: generateId(), type: 'text',
+                        x: 790, y: 115, width: 240, height: 45,
+                        text: '✅ ĐÃ CHỐT PHƯƠNG ÁN', fontFamily: 'Inter', fontSize: 22, strokeColor: '#15803d', opacity: 1, locked: true
+                    },
+                    // Colorful Sticky Notes inside columns
+                    {
+                        id: generateId(), type: 'sticky',
+                        x: 145, y: 180, width: 210, height: 180,
+                        fillColor: '#fef08a', text: 'Thiết kế giao diện thân thiện trên di động',
+                        fontFamily: 'Patrick Hand', fontSize: 23, tilt: -0.03, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'sticky',
+                        x: 145, y: 385, width: 210, height: 180,
+                        fillColor: '#bae6fd', text: 'Tích hợp tính năng chia sẻ link phòng họp nhanh',
+                        fontFamily: 'Patrick Hand', fontSize: 23, tilt: 0.03, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'sticky',
+                        x: 475, y: 185, width: 210, height: 185,
+                        fillColor: '#fbcfe8', text: 'Cho phép khóa hình ảnh nền để không bị kéo nhầm!',
+                        fontFamily: 'Patrick Hand', fontSize: 23, tilt: 0.02, opacity: 1, locked: false
+                    },
+                    {
+                        id: generateId(), type: 'sticky',
+                        x: 805, y: 185, width: 210, height: 185,
+                        fillColor: '#bbf7d0', text: 'Xuất file ảnh PNG độ phân giải cao gửi báo cáo sếp ✓',
+                        fontFamily: 'Patrick Hand', fontSize: 23, tilt: -0.02, opacity: 1, locked: false
+                    }
+                ];
+            }
+
+            if (replaceCurrent) {
+                state.elements = newElements;
+            } else {
+                state.elements.push(...newElements);
+            }
+            state.selectedIds = [];
+            updatePropertiesPanel();
+            fitContentToScreen();
+            pushHistory();
+            render();
+        }
+
+        function loadDefaultStarterBoard() {
+            if (state.elements.length === 0) {
+                loadTemplate('affiliate', true);
+            }
+        }
+
+        // ==========================================
+        // 6. CANVAS RENDERING ENGINE
+        // ==========================================
+        function resizeCanvas() {
+            dpr = window.devicePixelRatio || 1;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            render();
+        }
+
+        function drawGrid() {
+            if (state.gridMode === 'none') return;
+
+            const step = 32 * state.camera.zoom;
+            if (step < 8) return; // Don't draw overly dense grid when zoomed far out
+
+            const offsetX = state.camera.x % step;
+            const offsetY = state.camera.y % step;
+            const width = canvas.width / dpr;
+            const height = canvas.height / dpr;
+
+            ctx.save();
+            if (state.gridMode === 'dots') {
+                ctx.fillStyle = state.darkMode ? 'rgba(148, 163, 184, 0.25)' : 'rgba(100, 116, 139, 0.28)';
+                const dotRadius = Math.max(1, 1.3 * Math.min(state.camera.zoom, 1.5));
+                for (let x = offsetX; x < width; x += step) {
+                    for (let y = offsetY; y < height; y += step) {
+                        ctx.beginPath();
+                        ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            } else if (state.gridMode === 'lines') {
+                ctx.strokeStyle = state.darkMode ? 'rgba(148, 163, 184, 0.12)' : 'rgba(100, 116, 139, 0.14)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let x = offsetX; x < width; x += step) {
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, height);
+                }
+                for (let y = offsetY; y < height; y += step) {
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(width, y);
+                }
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // Hand-drawn Sketchnote Stamp Renderer
+        function drawSketchnoteStamp(ctx, el) {
+            const { x, y, width, height, stampType, strokeColor, fillColor } = el;
+            ctx.save();
+            ctx.translate(x, y);
+            const sx = width / 100;
+            const sy = height / 100;
+            ctx.scale(sx, sy);
+
+            ctx.strokeStyle = strokeColor || '#0f172a';
+            ctx.fillStyle = fillColor && fillColor !== 'transparent' ? fillColor : '#38bdf8';
+            ctx.lineWidth = 3.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (stampType === 'lightbulb') {
+                // Bulb glass
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(50, 40, 24, Math.PI * 0.78, Math.PI * 0.22, false);
+                ctx.lineTo(60, 70);
+                ctx.lineTo(40, 70);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                // Base
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillRect(41, 70, 18, 12);
+                ctx.strokeRect(41, 70, 18, 12);
+                // Rays
+                ctx.beginPath();
+                ctx.moveTo(50, 6); ctx.lineTo(50, 12);
+                ctx.moveTo(20, 20); ctx.lineTo(25, 25);
+                ctx.moveTo(80, 20); ctx.lineTo(75, 25);
+                ctx.moveTo(12, 42); ctx.lineTo(19, 42);
+                ctx.moveTo(88, 42); ctx.lineTo(81, 42);
+                ctx.stroke();
+            } else if (stampType === 'cart') {
+                // Colorful boxes in cart
+                ctx.fillStyle = '#f87171';
+                ctx.fillRect(42, 12, 18, 14); ctx.strokeRect(42, 12, 18, 14);
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(52, 24, 20, 14); ctx.strokeRect(52, 24, 20, 14);
+                // Cart basket
+                ctx.beginPath();
+                ctx.moveTo(15, 25); ctx.lineTo(28, 25); ctx.lineTo(36, 65); ctx.lineTo(78, 65); ctx.lineTo(85, 38); ctx.lineTo(31, 38);
+                ctx.stroke();
+                // Grid lines inside basket
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(33, 51); ctx.lineTo(81, 51);
+                ctx.moveTo(48, 38); ctx.lineTo(48, 65);
+                ctx.moveTo(64, 38); ctx.lineTo(64, 65);
+                ctx.stroke();
+                // Wheels
+                ctx.lineWidth = 3.5;
+                ctx.beginPath(); ctx.arc(42, 78, 6, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.arc(72, 78, 6, 0, Math.PI * 2); ctx.stroke();
+            } else if (stampType === 'chart') {
+                // Bars
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(20, 62, 16, 22); ctx.strokeRect(20, 62, 16, 22);
+                ctx.fillRect(44, 48, 16, 36); ctx.strokeRect(44, 48, 16, 36);
+                ctx.fillRect(68, 34, 16, 50); ctx.strokeRect(68, 34, 16, 50);
+                // Red rising arrow
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(15, 52); ctx.lineTo(82, 16);
+                ctx.moveTo(65, 14); ctx.lineTo(82, 16); ctx.lineTo(77, 31);
+                ctx.stroke();
+            } else if (stampType === 'megaphone') {
+                // Cone
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.moveTo(28, 42); ctx.lineTo(68, 22); ctx.lineTo(68, 72); ctx.lineTo(28, 54);
+                ctx.closePath();
+                ctx.fill(); ctx.stroke();
+                // Handle & Back
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(18, 40, 10, 16); ctx.strokeRect(18, 40, 10, 16);
+                ctx.fillRect(26, 54, 9, 22); ctx.strokeRect(26, 54, 9, 22);
+                // Sound waves
+                ctx.beginPath();
+                ctx.moveTo(76, 35); ctx.lineTo(86, 28);
+                ctx.moveTo(78, 47); ctx.lineTo(90, 47);
+                ctx.moveTo(76, 59); ctx.lineTo(86, 66);
+                ctx.stroke();
+            } else if (stampType === 'users') {
+                // Back person
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath(); ctx.arc(62, 32, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.arc(62, 68, 20, Math.PI, 0); ctx.fill(); ctx.stroke();
+                // Front person
+                ctx.fillStyle = fillColor && fillColor !== 'transparent' ? fillColor : '#f87171';
+                ctx.beginPath(); ctx.arc(38, 40, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.arc(38, 80, 22, Math.PI, 0); ctx.fill(); ctx.stroke();
+            } else if (stampType === 'website') {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(16, 15, 68, 70); ctx.strokeRect(16, 15, 68, 70);
+                // Top bar
+                ctx.fillStyle = '#f87171';
+                ctx.fillRect(16, 15, 68, 14); ctx.strokeRect(16, 15, 68, 14);
+                // Content blocks
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(25, 38, 50, 22); ctx.strokeRect(25, 38, 50, 22);
+                ctx.fillRect(25, 66, 22, 12); ctx.fillRect(53, 66, 22, 12);
+            } else if (stampType === 'target') {
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath(); ctx.arc(50, 50, 36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath(); ctx.arc(50, 50, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath(); ctx.arc(50, 50, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                // Dart
+                ctx.beginPath(); ctx.moveTo(50, 50); ctx.lineTo(86, 14); ctx.stroke();
+            } else if (stampType === 'check') {
+                ctx.fillStyle = '#bbf7d0';
+                ctx.beginPath(); ctx.arc(50, 50, 36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                ctx.strokeStyle = '#16a34a';
+                ctx.lineWidth = 6;
+                ctx.beginPath(); ctx.moveTo(32, 52); ctx.lineTo(45, 65); ctx.lineTo(70, 36); ctx.stroke();
+            } else if (stampType === 'star') {
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                for (let i = 0; i < 5; i++) {
+                    const outerAngle = (i * 72 - 90) * Math.PI / 180;
+                    const innerAngle = ((i * 72 + 36) - 90) * Math.PI / 180;
+                    const ox = 50 + Math.cos(outerAngle) * 38;
+                    const oy = 50 + Math.sin(outerAngle) * 38;
+                    const ix = 50 + Math.cos(innerAngle) * 16;
+                    const iy = 50 + Math.sin(innerAngle) * 16;
+                    if (i === 0) ctx.moveTo(ox, oy);
+                    else ctx.lineTo(ox, oy);
+                    ctx.lineTo(ix, iy);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function wrapTextLines(ctx, text, maxWidth) {
+            const rawLines = (text || '').split('\n');
+            const wrapped = [];
+            rawLines.forEach(line => {
+                if (!line) {
+                    wrapped.push('');
+                    return;
+                }
+                const words = line.split(' ');
+                let currentLine = words[0];
+                for (let i = 1; i < words.length; i++) {
+                    const testLine = currentLine + ' ' + words[i];
+                    if (ctx.measureText(testLine).width <= maxWidth) {
+                        currentLine = testLine;
+                    } else {
+                        wrapped.push(currentLine);
+                        currentLine = words[i];
+                    }
+                }
+                wrapped.push(currentLine);
+            });
+            return wrapped;
+        }
+
+        function drawElement(ctx, el) {
+            ctx.save();
+            ctx.globalAlpha = el.opacity !== undefined ? el.opacity : 1;
+
+            // Apply tilt or rotation around center
+            const cx = el.x + (el.width || 0) / 2;
+            const cy = el.y + (el.height || 0) / 2;
+            const angle = (el.rotation || 0) + (el.tilt || 0);
+            if (angle !== 0 && el.type !== 'pen' && el.type !== 'arrow') {
+                ctx.translate(cx, cy);
+                ctx.rotate(angle);
+                ctx.translate(-cx, -cy);
+            }
+
+            if (el.type === 'pen') {
+                if (el.points && el.points.length > 0) {
+                    ctx.strokeStyle = el.strokeColor || '#1e293b';
+                    ctx.lineWidth = el.strokeWidth || 4;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(el.points[0].x, el.points[0].y);
+                    for (let i = 1; i < el.points.length - 1; i++) {
+                        const xc = (el.points[i].x + el.points[i + 1].x) / 2;
+                        const yc = (el.points[i].y + el.points[i + 1].y) / 2;
+                        ctx.quadraticCurveTo(el.points[i].x, el.points[i].y, xc, yc);
+                    }
+                    const last = el.points[el.points.length - 1];
+                    ctx.lineTo(last.x, last.y);
+                    ctx.stroke();
+                }
+            } else if (el.type === 'arrow') {
+                const startX = el.x;
+                const startY = el.y;
+                const endX = el.x + el.width;
+                const endY = el.y + el.height;
+
+                ctx.strokeStyle = el.strokeColor || '#1e293b';
+                ctx.lineWidth = el.strokeWidth || 4;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                if (el.arrowDashed) ctx.setLineDash([10, 8]);
+
+                let angleAtEnd = Math.atan2(endY - startY, endX - startX);
+
+                ctx.beginPath();
+                ctx.moveTo(startX, startY);
+                if (el.arrowStyle === 'curved') {
+                    // Natural outward arc for sketchnote flowcharts
+                    const midX = (startX + endX) / 2;
+                    const midY = (startY + endY) / 2;
+                    const dx = endX - startX;
+                    const dy = endY - startY;
+                    const ctrlX = midX - dy * 0.25;
+                    const ctrlY = midY + dx * 0.25;
+                    ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+                    angleAtEnd = Math.atan2(endY - ctrlY, endX - ctrlX);
+                } else {
+                    ctx.lineTo(endX, endY);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Draw Arrowhead unless disabled
+                if (!el.noArrowHead) {
+                    const headLen = Math.max(12, (el.strokeWidth || 4) * 3.2);
+                    ctx.beginPath();
+                    ctx.moveTo(endX, endY);
+                    ctx.lineTo(
+                        endX - headLen * Math.cos(angleAtEnd - Math.PI / 6),
+                        endY - headLen * Math.sin(angleAtEnd - Math.PI / 6)
+                    );
+                    ctx.moveTo(endX, endY);
+                    ctx.lineTo(
+                        endX - headLen * Math.cos(angleAtEnd + Math.PI / 6),
+                        endY - headLen * Math.sin(angleAtEnd + Math.PI / 6)
+                    );
+                    ctx.stroke();
+                }
+            } else if (el.type === 'shape') {
+                ctx.strokeStyle = el.strokeColor || '#1e293b';
+                ctx.fillStyle = el.fillColor || 'transparent';
+                ctx.lineWidth = el.strokeWidth || 3;
+                ctx.lineJoin = 'round';
+
+                if (el.shapeType === 'rect') {
+                    ctx.beginPath();
+                    ctx.roundRect(el.x, el.y, el.width, el.height, 14);
+                    if (el.fillColor && el.fillColor !== 'transparent') ctx.fill();
+                    ctx.stroke();
+                } else if (el.shapeType === 'circle') {
+                    ctx.beginPath();
+                    ctx.ellipse(
+                        el.x + el.width / 2,
+                        el.y + el.height / 2,
+                        Math.abs(el.width / 2),
+                        Math.abs(el.height / 2),
+                        0, 0, Math.PI * 2
+                    );
+                    if (el.fillColor && el.fillColor !== 'transparent') ctx.fill();
+                    ctx.stroke();
+                } else if (el.shapeType === 'diamond') {
+                    ctx.beginPath();
+                    ctx.moveTo(el.x + el.width / 2, el.y);
+                    ctx.lineTo(el.x + el.width, el.y + el.height / 2);
+                    ctx.lineTo(el.x + el.width / 2, el.y + el.height);
+                    ctx.lineTo(el.x, el.y + el.height / 2);
+                    ctx.closePath();
+                    if (el.fillColor && el.fillColor !== 'transparent') ctx.fill();
+                    ctx.stroke();
+                } else if (el.shapeType === 'bubble') {
+                    const r = 16;
+                    const tailH = Math.min(20, el.height * 0.25);
+                    const boxH = el.height - tailH;
+                    ctx.beginPath();
+                    ctx.roundRect(el.x, el.y, el.width, boxH, r);
+                    if (el.fillColor && el.fillColor !== 'transparent') ctx.fill();
+                    ctx.stroke();
+                    // Speech tail
+                    ctx.beginPath();
+                    ctx.moveTo(el.x + 24, el.y + boxH);
+                    ctx.lineTo(el.x + 16, el.y + el.height);
+                    ctx.lineTo(el.x + 42, el.y + boxH);
+                    if (el.fillColor && el.fillColor !== 'transparent') ctx.fill();
+                    ctx.stroke();
+                }
+            } else if (el.type === 'sticky') {
+                // Realistic Sticky Note with soft drop shadow
+                ctx.shadowColor = 'rgba(15, 23, 42, 0.14)';
+                ctx.shadowBlur = 14;
+                ctx.shadowOffsetX = 3;
+                ctx.shadowOffsetY = 6;
+
+                ctx.fillStyle = el.fillColor || '#fef08a';
+                ctx.beginPath();
+                ctx.roundRect(el.x, el.y, el.width, el.height, 8);
+                ctx.fill();
+
+                // Reset shadow for crisp text & tape strip
+                ctx.shadowColor = 'transparent';
+                // Subtle top adhesive strip
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.fillRect(el.x + el.width * 0.32, el.y - 4, el.width * 0.36, 10);
+
+                // Sticky text
+                if (el.text && el.id !== editingElementId) {
+                    const fontSize = el.fontSize || 22;
+                    const fontFam = el.fontFamily || 'Patrick Hand';
+                    ctx.font = `${fontSize}px "${fontFam}", cursive, sans-serif`;
+                    ctx.fillStyle = '#1e293b';
+                    ctx.textBaseline = 'top';
+                    const padding = 16;
+                    const lines = wrapTextLines(ctx, el.text, el.width - padding * 2);
+                    const lineHeight = fontSize * 1.25;
+                    lines.forEach((line, idx) => {
+                        if (el.y + padding + idx * lineHeight < el.y + el.height - 10) {
+                            ctx.fillText(line, el.x + padding, el.y + padding + idx * lineHeight);
+                        }
+                    });
+                }
+            } else if (el.type === 'text') {
+                if (el.text && el.id !== editingElementId) {
+                    const fontSize = el.fontSize || 24;
+                    const fontFam = el.fontFamily || 'Patrick Hand';
+                    ctx.font = `bold ${fontSize}px "${fontFam}", cursive, sans-serif`;
+                    ctx.fillStyle = el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a');
+                    ctx.textBaseline = 'top';
+                    const lines = (el.text || '').split('\n');
+                    const lineHeight = fontSize * 1.25;
+                    lines.forEach((line, idx) => {
+                        ctx.fillText(line, el.x + 4, el.y + 4 + idx * lineHeight);
+                    });
+                }
+            } else if (el.type === 'stamp') {
+                drawSketchnoteStamp(ctx, el);
+            } else if (el.type === 'image') {
+                if (el.src) {
+                    let img = imageCache.get(el.src);
+                    if (!img) {
+                        img = new Image();
+                        img.src = el.src;
+                        img.onload = () => render();
+                        imageCache.set(el.src, img);
+                    }
+                    if (img.complete && img.naturalWidth > 0) {
+                        ctx.beginPath();
+                        ctx.roundRect(el.x, el.y, el.width, el.height, 8);
+                        ctx.clip();
+                        ctx.drawImage(img, el.x, el.y, el.width, el.height);
+                    } else {
+                        // Loading placeholder
+                        ctx.fillStyle = '#e2e8f0';
+                        ctx.fillRect(el.x, el.y, el.width, el.height);
+                    }
+                }
+            }
+
+            // Draw Lock Badge indicator if element is locked
+            if (el.locked) {
+                const bounds = getElementBounds(el);
+                const bx = bounds.x + bounds.width - 12;
+                const by = bounds.y - 12;
+                ctx.fillStyle = '#f59e0b';
+                ctx.beginPath();
+                ctx.arc(bx, by, 11, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                // Mini padlock icon
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.6;
+                ctx.strokeRect(bx - 4, by - 1, 8, 6);
+                ctx.beginPath();
+                ctx.arc(bx, by - 1, 2.8, Math.PI, 0);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function drawSelectionOverlay() {
+            if (state.selectedIds.length === 0) return;
+
+            state.selectedIds.forEach(id => {
+                const el = state.elements.find(e => e.id === id);
+                if (!el) return;
+
+                const b = getElementBounds(el);
+                ctx.save();
+                ctx.strokeStyle = el.locked ? '#f59e0b' : '#4f46e5';
+                ctx.lineWidth = 2 / state.camera.zoom;
+                if (el.locked) ctx.setLineDash([6 / state.camera.zoom, 4 / state.camera.zoom]);
+
+                ctx.strokeRect(b.x - 4 / state.camera.zoom, b.y - 4 / state.camera.zoom, b.width + 8 / state.camera.zoom, b.height + 8 / state.camera.zoom);
+                ctx.setLineDash([]);
+
+                // Draw Resize Handles only if single unlocked element selected
+                if (state.selectedIds.length === 1 && !el.locked) {
+                    const hs = 8 / state.camera.zoom;
+                    const handles = [
+                        { x: b.x - 4 / state.camera.zoom, y: b.y - 4 / state.camera.zoom },
+                        { x: b.x + b.width + 4 / state.camera.zoom, y: b.y - 4 / state.camera.zoom },
+                        { x: b.x + b.width + 4 / state.camera.zoom, y: b.y + b.height + 4 / state.camera.zoom },
+                        { x: b.x - 4 / state.camera.zoom, y: b.y + b.height + 4 / state.camera.zoom }
+                    ];
+                    handles.forEach(h => {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.strokeStyle = '#4f46e5';
+                        ctx.lineWidth = 2 / state.camera.zoom;
+                        ctx.beginPath();
+                        ctx.rect(h.x - hs / 2, h.y - hs / 2, hs, hs);
+                        ctx.fill();
+                        ctx.stroke();
+                    });
+                }
+                ctx.restore();
+            });
+        }
+
+        function drawRemoteCursors() {
+            const now = Date.now();
+            Object.values(remoteCursors).forEach(cursor => {
+                if (now - cursor.updatedAt > 45000) return;
+                const screenPos = worldToScreen(cursor.x, cursor.y);
+                ctx.save();
+                ctx.translate(screenPos.x, screenPos.y);
+
+                // Pointer triangle
+                ctx.fillStyle = cursor.color || '#ec4899';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(14, 6);
+                ctx.lineTo(6, 14);
+                ctx.closePath();
+                ctx.fill();
+
+                // Name tag pill
+                const label = cursor.name || 'Thành viên';
+                ctx.font = '600 11px Inter, sans-serif';
+                const textW = ctx.measureText(label).width;
+                ctx.fillStyle = cursor.color || '#ec4899';
+                ctx.beginPath();
+                ctx.roundRect(10, 12, textW + 14, 20, 10);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(label, 17, 25);
+                ctx.restore();
+            });
+        }
+
+        function render(exportMode = false) {
+            const width = canvas.width / dpr;
+            const height = canvas.height / dpr;
+
+            ctx.save();
+            ctx.scale(dpr, dpr);
+
+            // Background color
+            ctx.fillStyle = state.darkMode ? '#0f172a' : '#f8fafc';
+            ctx.fillRect(0, 0, width, height);
+
+            if (!exportMode) {
+                drawGrid();
+            }
+
+            // World Transform
+            ctx.save();
+            ctx.translate(state.camera.x, state.camera.y);
+            ctx.scale(state.camera.zoom, state.camera.zoom);
+
+            // Render all saved elements in z-order
+            state.elements.forEach(el => drawElement(ctx, el));
+
+            // Render active drawing stroke/shape preview
+            if (currentDrawingElement) {
+                drawElement(ctx, currentDrawingElement);
+            }
+
+            // Render selection boxes & handles
+            if (!exportMode) {
+                drawSelectionOverlay();
+            }
+
+            // Render multi-select marquee
+            if (!exportMode && marqueeBox) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(79, 70, 229, 0.1)';
+                ctx.strokeStyle = '#4f46e5';
+                ctx.lineWidth = 1.5 / state.camera.zoom;
+                ctx.fillRect(marqueeBox.x, marqueeBox.y, marqueeBox.width, marqueeBox.height);
+                ctx.strokeRect(marqueeBox.x, marqueeBox.y, marqueeBox.width, marqueeBox.height);
+                ctx.restore();
+            }
+
+            ctx.restore();
+
+            // Render online collaborators' cursors in screen space
+            if (!exportMode) {
+                drawPinnedComments();
+                drawRemoteCursors();
+            }
+
+            ctx.restore();
+        }
+
+        // Draw Numbered Comment Pins on the Canvas (#1, #2, #3...)
+        function drawPinnedComments() {
+            state.comments.forEach(c => {
+                if (c.x === null || c.y === null || c.x === undefined) return;
+                const sp = worldToScreen(c.x, c.y);
+                const isSelected = state.activeCommentId === c.id;
+
+                ctx.save();
+                ctx.translate(sp.x, sp.y);
+
+                // Drop shadow
+                ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 4;
+
+                // Teardrop / Pin Badge
+                const radius = isSelected ? 19 : 16;
+                ctx.fillStyle = c.resolved ? '#10b981' : (c.color || '#f59e0b');
+                ctx.beginPath();
+                ctx.arc(0, -radius, radius, 0, Math.PI * 2);
+                ctx.moveTo(-radius * 0.7, -radius * 0.35);
+                ctx.lineTo(0, 4);
+                ctx.lineTo(radius * 0.7, -radius * 0.35);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.shadowColor = 'transparent';
+                ctx.strokeStyle = isSelected ? '#1e293b' : '#ffffff';
+                ctx.lineWidth = isSelected ? 3 : 2;
+                ctx.stroke();
+
+                // Pin Number Label
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 12px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(c.resolved ? '✓' : `#${c.number}`, 0, -radius);
+
+                ctx.restore();
+            });
+        }
+
+        // ==========================================
+        // 7. GEOMETRY & HIT DETECTION
+        // ==========================================
+        function getElementBounds(el) {
+            if (el.type === 'pen' && el.points && el.points.length > 0) {
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                el.points.forEach(p => {
+                    if (p.x < minX) minX = p.x;
+                    if (p.y < minY) minY = p.y;
+                    if (p.x > maxX) maxX = p.x;
+                    if (p.y > maxY) maxY = p.y;
+                });
+                return { x: minX, y: minY, width: Math.max(10, maxX - minX), height: Math.max(10, maxY - minY) };
+            }
+            const x = el.width < 0 ? el.x + el.width : el.x;
+            const y = el.height < 0 ? el.y + el.height : el.y;
+            return {
+                x,
+                y,
+                width: Math.max(12, Math.abs(el.width || 0)),
+                height: Math.max(12, Math.abs(el.height || 0))
+            };
+        }
+
+        function hitTestElement(el, wx, wy) {
+            const b = getElementBounds(el);
+            const pad = 8 / state.camera.zoom;
+            return wx >= b.x - pad && wx <= b.x + b.width + pad && wy >= b.y - pad && wy <= b.y + b.height + pad;
+        }
+
+        function hitTestResizeHandle(el, wx, wy) {
+            if (el.locked) return null;
+            const b = getElementBounds(el);
+            const pad = 10 / state.camera.zoom;
+            const handles = {
+                nw: { x: b.x - 4 / state.camera.zoom, y: b.y - 4 / state.camera.zoom },
+                ne: { x: b.x + b.width + 4 / state.camera.zoom, y: b.y - 4 / state.camera.zoom },
+                se: { x: b.x + b.width + 4 / state.camera.zoom, y: b.y + b.height + 4 / state.camera.zoom },
+                sw: { x: b.x - 4 / state.camera.zoom, y: b.y + b.height + 4 / state.camera.zoom }
+            };
+            for (const [key, pos] of Object.entries(handles)) {
+                if (Math.abs(wx - pos.x) <= pad && Math.abs(wy - pos.y) <= pad) {
+                    return key;
+                }
+            }
+            return null;
+        }
+
+        // ==========================================
+        // 8. POINTER & TOUCH INTERACTION HANDLERS
+        // ==========================================
+        function getPointerScreenPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function handlePointerDown(e) {
+            if (e.button !== undefined && e.button !== 0 && e.button !== 1) return;
+            finishInlineTextEdit();
+
+            const screenPos = getPointerScreenPos(e);
+            const worldPos = screenToWorld(screenPos.x, screenPos.y);
+            dragStartScreen = screenPos;
+            dragStartWorld = worldPos;
+            isDragging = true;
+
+            // Check if user clicked on an existing Comment Pin first (works in ANY tool!)
+            for (let i = state.comments.length - 1; i >= 0; i--) {
+                const c = state.comments[i];
+                if (c.x === null || c.y === null || c.x === undefined) continue;
+                const pinScreen = worldToScreen(c.x, c.y);
+                const dist = Math.hypot(screenPos.x - pinScreen.x, screenPos.y - (pinScreen.y - 16));
+                if (dist <= 20) {
+                    state.activeCommentId = c.id;
+                    state.replyingToCommentId = c.id;
+                    openDiscussionAndFocusComment(c);
+                    render();
+                    isDragging = false;
+                    return;
+                }
+            }
+
+            // Middle mouse button or Spacebar or Pan tool -> Pan canvas
+            if (e.button === 1 || spacePressed || state.tool === 'pan') {
+                dragMode = 'pan';
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+
+            // Pin Comment Tool -> Drop a new comment pin at worldPos
+            if (state.tool === 'comment') {
+                createPinnedCommentAt(worldPos.x, worldPos.y);
+                isDragging = false;
+                return;
+            }
+
+            // HARD PROTECTION: Block all design modification tools if user is a Commenter!
+            if (isCommenterOnly) {
+                dragMode = 'pan';
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+
+            if (state.tool === 'eraser') {
+                dragMode = 'erase';
+                eraseAtPoint(worldPos.x, worldPos.y);
+                return;
+            }
+
+            if (state.tool === 'select') {
+                // Check resize handles first if 1 element is selected
+                if (state.selectedIds.length === 1) {
+                    const selEl = state.elements.find(item => item.id === state.selectedIds[0]);
+                    if (selEl && !selEl.locked) {
+                        const handle = hitTestResizeHandle(selEl, worldPos.x, worldPos.y);
+                        if (handle) {
+                            dragMode = 'resize';
+                            activeHandle = handle;
+                            initialElementsSnapshot = cloneElements(state.elements);
+                            return;
+                        }
+                    }
+                }
+
+                // Hit test elements from top layer down
+                let hitEl = null;
+                for (let i = state.elements.length - 1; i >= 0; i--) {
+                    if (hitTestElement(state.elements[i], worldPos.x, worldPos.y)) {
+                        hitEl = state.elements[i];
+                        break;
+                    }
+                }
+
+                if (hitEl) {
+                    if (e.shiftKey) {
+                        if (state.selectedIds.includes(hitEl.id)) {
+                            state.selectedIds = state.selectedIds.filter(id => id !== hitEl.id);
+                        } else {
+                            state.selectedIds.push(hitEl.id);
+                        }
+                    } else if (!state.selectedIds.includes(hitEl.id)) {
+                        state.selectedIds = [hitEl.id];
+                    }
+
+                    updatePropertiesPanel();
+
+                    // Only move if selected element(s) are not locked
+                    const anyLocked = state.selectedIds.some(id => {
+                        const item = state.elements.find(x => x.id === id);
+                        return item && item.locked;
+                    });
+
+                    if (!anyLocked) {
+                        dragMode = 'move';
+                        initialElementsSnapshot = cloneElements(state.elements);
+                    } else {
+                        dragMode = null;
+                    }
+                    render();
+                } else {
+                    // Start marquee selection box
+                    state.selectedIds = [];
+                    updatePropertiesPanel();
+                    dragMode = 'marquee';
+                    marqueeBox = { x: worldPos.x, y: worldPos.y, width: 0, height: 0 };
+                    render();
+                }
+                return;
+            }
+
+            // Creation Tools
+            if (state.tool === 'pen') {
+                dragMode = 'draw';
+                currentDrawingElement = {
+                    id: generateId(),
+                    type: 'pen',
+                    points: [{ x: worldPos.x, y: worldPos.y }],
+                    strokeColor: state.subTool.strokeColor,
+                    strokeWidth: state.subTool.strokeWidth,
+                    opacity: 1,
+                    locked: false
+                };
+            } else if (state.tool === 'arrow') {
+                dragMode = 'draw';
+                currentDrawingElement = {
+                    id: generateId(),
+                    type: 'arrow',
+                    arrowStyle: state.subTool.arrowStyle,
+                    arrowDashed: state.subTool.arrowDashed,
+                    x: worldPos.x,
+                    y: worldPos.y,
+                    width: 1,
+                    height: 1,
+                    strokeColor: state.subTool.strokeColor,
+                    strokeWidth: state.subTool.strokeWidth,
+                    opacity: 1,
+                    locked: false
+                };
+            } else if (state.tool === 'shape') {
+                dragMode = 'draw';
+                currentDrawingElement = {
+                    id: generateId(),
+                    type: 'shape',
+                    shapeType: state.subTool.shapeType,
+                    x: worldPos.x,
+                    y: worldPos.y,
+                    width: 1,
+                    height: 1,
+                    strokeColor: state.subTool.strokeColor,
+                    fillColor: state.subTool.fillColor,
+                    strokeWidth: state.subTool.strokeWidth,
+                    opacity: 1,
+                    locked: false
+                };
+            } else if (state.tool === 'sticky') {
+                const newSticky = {
+                    id: generateId(),
+                    type: 'sticky',
+                    x: worldPos.x - 100,
+                    y: worldPos.y - 100,
+                    width: 200,
+                    height: 200,
+                    fillColor: state.subTool.stickyColor,
+                    text: '',
+                    fontFamily: 'Patrick Hand',
+                    fontSize: 22,
+                    tilt: (Math.random() - 0.5) * 0.08,
+                    opacity: 1,
+                    locked: false
+                };
+                state.elements.push(newSticky);
+                state.selectedIds = [newSticky.id];
+                setTool('select');
+                pushHistory();
+                render();
+                startInlineTextEdit(newSticky);
+                isDragging = false;
+            } else if (state.tool === 'text') {
+                const newText = {
+                    id: generateId(),
+                    type: 'text',
+                    x: worldPos.x,
+                    y: worldPos.y - 16,
+                    width: 260,
+                    height: 50,
+                    text: '',
+                    fontFamily: state.subTool.fontFamily,
+                    fontSize: state.subTool.fontSize,
+                    strokeColor: state.subTool.strokeColor,
+                    opacity: 1,
+                    locked: false
+                };
+                state.elements.push(newText);
+                state.selectedIds = [newText.id];
+                setTool('select');
+                pushHistory();
+                render();
+                startInlineTextEdit(newText);
+                isDragging = false;
+            } else if (state.tool === 'stamp') {
+                const newStamp = {
+                    id: generateId(),
+                    type: 'stamp',
+                    stampType: state.subTool.stampType,
+                    x: worldPos.x - 45,
+                    y: worldPos.y - 45,
+                    width: 90,
+                    height: 90,
+                    strokeColor: state.subTool.strokeColor,
+                    fillColor: '#38bdf8',
+                    strokeWidth: 3,
+                    opacity: 1,
+                    locked: false
+                };
+                state.elements.push(newStamp);
+                state.selectedIds = [newStamp.id];
+                setTool('select');
+                pushHistory();
+                render();
+                isDragging = false;
+            }
+        }
+
+        function handlePointerMove(e) {
+            const screenPos = getPointerScreenPos(e);
+            const worldPos = screenToWorld(screenPos.x, screenPos.y);
+
+            // Broadcast live cursor position throttled at 120ms
+            const now = Date.now();
+            if (isFirebaseReady && now - lastCursorBroadcast > 120) {
+                lastCursorBroadcast = now;
+                updateMyPresence(worldPos.x, worldPos.y);
+            }
+
+            if (!isDragging) return;
+
+            if (dragMode === 'pan') {
+                const dx = screenPos.x - dragStartScreen.x;
+                const dy = screenPos.y - dragStartScreen.y;
+                state.camera.x += dx;
+                state.camera.y += dy;
+                dragStartScreen = screenPos;
+                render();
+                return;
+            }
+
+            if (dragMode === 'erase') {
+                eraseAtPoint(worldPos.x, worldPos.y);
+                return;
+            }
+
+            if (dragMode === 'move') {
+                const dx = worldPos.x - dragStartWorld.x;
+                const dy = worldPos.y - dragStartWorld.y;
+
+                state.selectedIds.forEach(id => {
+                    const orig = initialElementsSnapshot.find(item => item.id === id);
+                    const curr = state.elements.find(item => item.id === id);
+                    if (orig && curr && !curr.locked) {
+                        if (curr.type === 'pen' && orig.points) {
+                            curr.points = orig.points.map(pt => ({ x: pt.x + dx, y: pt.y + dy }));
+                        } else {
+                            curr.x = orig.x + dx;
+                            curr.y = orig.y + dy;
+                        }
+                    }
+                });
+                render();
+                return;
+            }
+
+            if (dragMode === 'resize' && state.selectedIds.length === 1) {
+                const orig = initialElementsSnapshot.find(item => item.id === state.selectedIds[0]);
+                const curr = state.elements.find(item => item.id === state.selectedIds[0]);
+                if (!orig || !curr || curr.locked) return;
+
+                const dx = worldPos.x - dragStartWorld.x;
+                const dy = worldPos.y - dragStartWorld.y;
+
+                if (curr.type === 'pen' && orig.points) {
+                    const ob = getElementBounds(orig);
+                    const scaleX = Math.max(0.2, (ob.width + (activeHandle.includes('e') ? dx : -dx)) / ob.width);
+                    const scaleY = Math.max(0.2, (ob.height + (activeHandle.includes('s') ? dy : -dy)) / ob.height);
+                    curr.points = orig.points.map(pt => ({
+                        x: ob.x + (pt.x - ob.x) * scaleX,
+                        y: ob.y + (pt.y - ob.y) * scaleY
+                    }));
+                } else {
+                    if (activeHandle.includes('e')) curr.width = Math.max(24, orig.width + dx);
+                    if (activeHandle.includes('s')) curr.height = Math.max(24, orig.height + dy);
+                    if (activeHandle.includes('w')) {
+                        const newW = Math.max(24, orig.width - dx);
+                        curr.x = orig.x + (orig.width - newW);
+                        curr.width = newW;
+                    }
+                    if (activeHandle.includes('n')) {
+                        const newH = Math.max(24, orig.height - dy);
+                        curr.y = orig.y + (orig.height - newH);
+                        curr.height = newH;
+                    }
+                }
+                render();
+                return;
+            }
+
+            if (dragMode === 'marquee' && marqueeBox) {
+                marqueeBox.width = worldPos.x - dragStartWorld.x;
+                marqueeBox.height = worldPos.y - dragStartWorld.y;
+                render();
+                return;
+            }
+
+            if (dragMode === 'draw' && currentDrawingElement) {
+                if (currentDrawingElement.type === 'pen') {
+                    currentDrawingElement.points.push({ x: worldPos.x, y: worldPos.y });
+                } else {
+                    currentDrawingElement.width = worldPos.x - dragStartWorld.x;
+                    currentDrawingElement.height = worldPos.y - dragStartWorld.y;
+                }
+                render();
+            }
+        }
+
+        function handlePointerUp() {
+            if (!isDragging) return;
+            isDragging = false;
+
+            if (dragMode === 'pan') {
+                canvas.style.cursor = state.tool === 'pan' ? 'grab' : 'default';
+            } else if (dragMode === 'move' || dragMode === 'resize') {
+                pushHistory();
+            } else if (dragMode === 'marquee' && marqueeBox) {
+                const mx = marqueeBox.width < 0 ? marqueeBox.x + marqueeBox.width : marqueeBox.x;
+                const my = marqueeBox.height < 0 ? marqueeBox.y + marqueeBox.height : marqueeBox.y;
+                const mw = Math.abs(marqueeBox.width);
+                const mh = Math.abs(marqueeBox.height);
+
+                if (mw > 5 || mh > 5) {
+                    state.selectedIds = state.elements.filter(el => {
+                        const b = getElementBounds(el);
+                        return b.x < mx + mw && b.x + b.width > mx && b.y < my + mh && b.y + b.height > my;
+                    }).map(el => el.id);
+                    updatePropertiesPanel();
+                }
+                marqueeBox = null;
+                render();
+            } else if (dragMode === 'draw' && currentDrawingElement) {
+                if (currentDrawingElement.type === 'shape') {
+                    // Normalize negative width/height
+                    if (currentDrawingElement.width < 0) {
+                        currentDrawingElement.x += currentDrawingElement.width;
+                        currentDrawingElement.width = Math.abs(currentDrawingElement.width);
+                    }
+                    if (currentDrawingElement.height < 0) {
+                        currentDrawingElement.y += currentDrawingElement.height;
+                        currentDrawingElement.height = Math.abs(currentDrawingElement.height);
+                    }
+                    if (currentDrawingElement.width < 15 && currentDrawingElement.height < 15) {
+                        currentDrawingElement.width = 140;
+                        currentDrawingElement.height = 100;
+                    }
+                } else if (currentDrawingElement.type === 'arrow') {
+                    if (Math.abs(currentDrawingElement.width) < 10 && Math.abs(currentDrawingElement.height) < 10) {
+                        currentDrawingElement.width = 120;
+                        currentDrawingElement.height = 0;
+                    }
+                }
+                state.elements.push(currentDrawingElement);
+                if (currentDrawingElement.type !== 'pen') {
+                    state.selectedIds = [currentDrawingElement.id];
+                    setTool('select');
+                }
+                currentDrawingElement = null;
+                pushHistory();
+                render();
+            }
+
+            dragMode = null;
+            activeHandle = null;
+        }
+
+        function eraseAtPoint(wx, wy) {
+            let erased = false;
+            for (let i = state.elements.length - 1; i >= 0; i--) {
+                const el = state.elements[i];
+                if (!el.locked && hitTestElement(el, wx, wy)) {
+                    state.elements.splice(i, 1);
+                    erased = true;
+                    break;
+                }
+            }
+            if (erased) {
+                pushHistory();
+                render();
+            }
+        }
+
+        // Double click to edit text or sticky note
+        canvas.addEventListener('dblclick', (e) => {
+            const screenPos = getPointerScreenPos(e);
+            const worldPos = screenToWorld(screenPos.x, screenPos.y);
+
+            for (let i = state.elements.length - 1; i >= 0; i--) {
+                const el = state.elements[i];
+                if (hitTestElement(el, worldPos.x, worldPos.y)) {
+                    if (el.locked) {
+                        showToast('Phần tử này đang bị khóa. Hãy mở khóa để sửa nội dung.');
+                        return;
+                    }
+                    if (el.type === 'sticky' || el.type === 'text') {
+                        startInlineTextEdit(el);
+                        return;
+                    }
+                }
+            }
+        });
+
+        // Wheel Zoom & Trackpad Pan
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            finishInlineTextEdit();
+            const screenPos = getPointerScreenPos(e);
+
+            if (e.ctrlKey || e.metaKey || !e.shiftKey) {
+                const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+                const newZoom = Math.min(4, Math.max(0.2, state.camera.zoom * zoomFactor));
+                const worldBefore = screenToWorld(screenPos.x, screenPos.y);
+
+                state.camera.zoom = newZoom;
+                state.camera.x = screenPos.x - worldBefore.x * newZoom;
+                state.camera.y = screenPos.y - worldBefore.y * newZoom;
+                updateZoomLabel();
+                render();
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
+        // Touch Support (Single finger draw/drag + Two-finger pinch-zoom & pan)
+        let lastPinchDist = null;
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) {
+                isDragging = false;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                lastPinchDist = Math.hypot(dx, dy);
+                dragStartScreen = {
+                    x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+                    y: (e.touches[0].clientY + e.touches[1].clientY) / 2
+                };
+            } else if (e.touches.length === 1) {
+                handlePointerDown(e);
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length === 2 && lastPinchDist) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.hypot(dx, dy);
+                const center = {
+                    x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+                    y: (e.touches[0].clientY + e.touches[1].clientY) / 2
+                };
+
+                const zoomFactor = dist / lastPinchDist;
+                const newZoom = Math.min(4, Math.max(0.2, state.camera.zoom * zoomFactor));
+                const worldCenter = screenToWorld(center.x, center.y);
+
+                state.camera.zoom = newZoom;
+                state.camera.x = center.x - worldCenter.x * newZoom + (center.x - dragStartScreen.x);
+                state.camera.y = center.y - worldCenter.y * newZoom + (center.y - dragStartScreen.y);
+
+                lastPinchDist = dist;
+                dragStartScreen = center;
+                updateZoomLabel();
+                render();
+            } else if (e.touches.length === 1) {
+                handlePointerMove(e);
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', () => {
+            lastPinchDist = null;
+            handlePointerUp();
+        });
+
+        // ==========================================
+        // 9. INLINE TEXT EDITING
+        // ==========================================
+        let editingElementId = null;
+        const textEditor = document.getElementById('inlineTextEditor');
+
+        function startInlineTextEdit(el) {
+            editingElementId = el.id;
+            const screenPos = worldToScreen(el.x, el.y);
+            const pad = el.type === 'sticky' ? 14 * state.camera.zoom : 4 * state.camera.zoom;
+
+            textEditor.classList.remove('hidden');
+            textEditor.style.left = `${screenPos.x + pad}px`;
+            textEditor.style.top = `${screenPos.y + pad}px`;
+            textEditor.style.width = `${Math.max(120, (el.width - (el.type === 'sticky' ? 28 : 0)) * state.camera.zoom)}px`;
+            textEditor.style.height = `${Math.max(60, (el.height - (el.type === 'sticky' ? 28 : 0)) * state.camera.zoom)}px`;
+            textEditor.style.fontFamily = `"${el.fontFamily || 'Patrick Hand'}", cursive, sans-serif`;
+            textEditor.style.fontSize = `${(el.fontSize || 22) * state.camera.zoom}px`;
+            textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
+            textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
+            textEditor.value = el.text || '';
+
+            render();
+            setTimeout(() => {
+                textEditor.focus();
+                textEditor.select();
+            }, 10);
+        }
+
+        function finishInlineTextEdit() {
+            if (!editingElementId) return;
+            const el = state.elements.find(item => item.id === editingElementId);
+            if (el) {
+                el.text = textEditor.value;
+                if (el.type === 'text') {
+                    // Auto-adjust bounding box width/height to fit text
+                    const lines = (el.text || 'Chữ').split('\n');
+                    el.height = Math.max(40, lines.length * (el.fontSize || 24) * 1.3);
+                }
+                pushHistory();
+            }
+            editingElementId = null;
+            textEditor.classList.add('hidden');
+            render();
+        }
+
+        textEditor.addEventListener('blur', finishInlineTextEdit);
+        textEditor.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                finishInlineTextEdit();
+            }
+        });
+
+        // ==========================================
+        // 10. IMAGE UPLOAD, DRAG-DROP & CLIPBOARD PASTE
+        // ==========================================
+        function insertImageFromDataUrl(dataUrl) {
+            const img = new Image();
+            img.onload = () => {
+                // Compress / resize large images so Firestore sync & canvas stay fast
+                const maxDim = 900;
+                let w = img.width;
+                let h = img.height;
+                if (w > maxDim || h > maxDim) {
+                    const ratio = Math.min(maxDim / w, maxDim / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                }
+
+                const offCanvas = document.createElement('canvas');
+                offCanvas.width = w;
+                offCanvas.height = h;
+                const offCtx = offCanvas.getContext('2d');
+                offCtx.drawImage(img, 0, 0, w, h);
+                const compressedUrl = offCanvas.toDataURL('image/webp', 0.85);
+
+                const displayW = Math.min(420, w);
+                const displayH = Math.round(displayW * (h / w));
+
+                const centerWorld = screenToWorld((canvas.width / dpr) / 2, (canvas.height / dpr) / 2);
+                const newImgEl = {
+                    id: generateId(),
+                    type: 'image',
+                    src: compressedUrl,
+                    x: centerWorld.x - displayW / 2,
+                    y: centerWorld.y - displayH / 2,
+                    width: displayW,
+                    height: displayH,
+                    opacity: 1,
+                    locked: false
+                };
+
+                imageCache.set(compressedUrl, img);
+                state.elements.push(newImgEl);
+                state.selectedIds = [newImgEl.id];
+                setTool('select');
+                pushHistory();
+                render();
+                showToast('Đã chèn hình ảnh! Bạn có thể nhấn "Khóa" để cố định ảnh.');
+            };
+            img.src = dataUrl;
+        }
+
+        document.getElementById('insertImageBtn').addEventListener('click', () => {
+            document.getElementById('imageFileInput').click();
+        });
+
+        document.getElementById('imageFileInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => insertImageFromDataUrl(ev.target.result);
+            reader.readAsDataURL(file);
+            e.target.value = '';
+        });
+
+        // Paste Image from Clipboard (Ctrl+V)
+        window.addEventListener('paste', (e) => {
+            if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (let item of items) {
+                if (item.type.indexOf('image') !== -1) {
+                    const blob = item.getAsFile();
+                    const reader = new FileReader();
+                    reader.onload = (ev) => insertImageFromDataUrl(ev.target.result);
+                    reader.readAsDataURL(blob);
+                }
+            }
+        });
+
+        // Drag and Drop Image onto Canvas
+        canvas.addEventListener('dragover', (e) => e.preventDefault());
+        canvas.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const file = e.dataTransfer?.files[0];
+            if (file && file.type.startsWith('image/')) {
+                const reader = new FileReader();
+                reader.onload = (ev) => insertImageFromDataUrl(ev.target.result);
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // ==========================================
+        // 11. TOOL SELECTION & POPOVER SUB-MENUS
+        // ==========================================
+        const popover = document.getElementById('toolOptionsPopover');
+
+        function setTool(toolName) {
+            if (isCommenterOnly && toolName !== 'pan' && toolName !== 'comment') {
+                toolName = 'comment';
+            }
+            state.tool = toolName;
+            document.querySelectorAll('.tool-btn').forEach(btn => {
+                if (btn.dataset.tool === toolName) {
+                    btn.classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
+                    btn.classList.remove('hover:bg-slate-100', 'dark:hover:bg-slate-700', 'text-slate-700', 'dark:text-slate-200');
+                } else {
+                    btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-sm');
+                    btn.classList.add('hover:bg-slate-100', 'dark:hover:bg-slate-700', 'text-slate-700', 'dark:text-slate-200');
+                }
+            });
+
+            if (toolName === 'pan') canvas.style.cursor = 'grab';
+            else if (toolName === 'select') canvas.style.cursor = 'default';
+            else if (toolName === 'comment') canvas.style.cursor = 'cell';
+            else canvas.style.cursor = 'crosshair';
+
+            renderToolPopover(toolName);
+            updatePropertiesPanel();
+        }
+
+        function renderToolPopover(toolName) {
+            if (toolName === 'sticky') {
+                popover.classList.remove('hidden');
+                popover.innerHTML = `
+                    <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">Chọn màu Sticker Ghi chú</div>
+                    <div class="grid grid-cols-3 gap-2">
+                        ${STICKY_COLORS.map(c => `
+                            <button class="sticky-color-choice h-12 rounded-xl border-2 flex flex-col items-center justify-center text-[10px] font-medium text-slate-800 shadow-sm transition hover:scale-105 ${state.subTool.stickyColor === c.bg ? 'border-indigo-600 ring-2 ring-indigo-300' : 'border-transparent'}"
+                                style="background-color: ${c.bg}" data-bg="${c.bg}">
+                                ${c.name}
+                            </button>
+                        `).join('')}
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2.5">Nhấn vào vị trí bất kỳ trên bảng để dán sticker.</p>
+                `;
+                popover.querySelectorAll('.sticky-color-choice').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        state.subTool.stickyColor = btn.dataset.bg;
+                        renderToolPopover('sticky');
+                    });
+                });
+            } else if (toolName === 'shape') {
+                popover.classList.remove('hidden');
+                const shapes = [
+                    { id: 'rect', label: 'Hình chữ nhật', icon: 'square' },
+                    { id: 'circle', label: 'Hình tròn / Elip', icon: 'circle' },
+                    { id: 'diamond', label: 'Hình thoi', icon: 'diamond' },
+                    { id: 'bubble', label: 'Khung thoại', icon: 'message-square' }
+                ];
+                popover.innerHTML = `
+                    <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">Chọn Hình Khối</div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        ${shapes.map(s => `
+                            <button class="shape-choice-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium transition ${state.subTool.shapeType === s.id ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'}"
+                                data-shape="${s.id}">
+                                <i data-lucide="${s.icon}" class="w-4 h-4"></i>
+                                <span>${s.label}</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                `;
+                lucide.createIcons();
+                popover.querySelectorAll('.shape-choice-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        state.subTool.shapeType = btn.dataset.shape;
+                        renderToolPopover('shape');
+                    });
+                });
+            } else if (toolName === 'stamp') {
+                popover.classList.remove('hidden');
+                popover.innerHTML = `
+                    <div class="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2">Kho Biểu Tượng Sketchnote</div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        ${SKETCH_STAMPS.map(st => `
+                            <button class="stamp-choice-btn flex flex-col items-center justify-center p-2 rounded-xl border text-[11px] font-medium transition ${state.subTool.stampType === st.id ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'}"
+                                data-stamp="${st.id}">
+                                <span class="font-bold text-sm mb-0.5">${getStampEmojiPreview(st.id)}</span>
+                                <span>${st.label}</span>
+                            </button>
+                        `).join('')}
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2">Nhấn lên bảng để đóng dấu biểu tượng.</p>
+                `;
+                popover.querySelectorAll('.stamp-choice-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        state.subTool.stampType = btn.dataset.stamp;
+                        renderToolPopover('stamp');
+                    });
+                });
+            } else {
+                popover.classList.add('hidden');
+            }
+        }
+
+        function getStampEmojiPreview(id) {
+            const map = {
+                lightbulb: '💡', cart: '🛒', chart: '📈', megaphone: '📢',
+                users: '👥', website: '🖥️', target: '🎯', check: '✅', star: '⭐'
+            };
+            return map[id] || '✨';
+        }
+
+        document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+            btn.addEventListener('click', () => setTool(btn.dataset.tool));
+        });
+
+        document.getElementById('openStampPickerBtn').addEventListener('click', () => {
+            setTool('stamp');
+        });
+
+        // ==========================================
+        // 12. CONTEXTUAL PROPERTIES PANEL & LOCKING
+        // ==========================================
+        const propPanel = document.getElementById('propertiesPanel');
+
+        function updatePropertiesPanel() {
+            const selectedEls = state.elements.filter(e => state.selectedIds.includes(e.id));
+            const isDrawingTool = ['pen', 'arrow', 'shape', 'text'].includes(state.tool);
+
+            if (selectedEls.length === 0 && !isDrawingTool) {
+                propPanel.classList.add('hidden');
+                return;
+            }
+
+            propPanel.classList.remove('hidden');
+            const target = selectedEls[0] || null;
+            const isLocked = target ? !!target.locked : false;
+
+            // Update Lock Button UI
+            const lockBtn = document.getElementById('lockElementBtn');
+            const lockNotice = document.getElementById('propLockedNotice');
+            const controlsContainer = document.getElementById('propControlsContainer');
+
+            if (target) {
+                lockBtn.classList.remove('hidden');
+                if (isLocked) {
+                    lockBtn.className = 'flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer bg-amber-500 text-white shadow-sm';
+                    lockBtn.innerHTML = `<i data-lucide="lock" class="w-3.5 h-3.5"></i><span>Mở khóa</span>`;
+                    lockNotice.classList.remove('hidden');
+                    controlsContainer.classList.add('opacity-40', 'pointer-events-none');
+                } else {
+                    lockBtn.className = 'flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
+                    lockBtn.innerHTML = `<i data-lucide="unlock" class="w-3.5 h-3.5"></i><span>Khóa</span>`;
+                    lockNotice.classList.add('hidden');
+                    controlsContainer.classList.remove('opacity-40', 'pointer-events-none');
+                }
+            } else {
+                lockBtn.classList.add('hidden');
+                lockNotice.classList.add('hidden');
+                controlsContainer.classList.remove('opacity-40', 'pointer-events-none');
+            }
+
+            // Title & Relevant Sections
+            const activeType = target ? target.type : state.tool;
+            const titleMap = {
+                pen: 'Bút vẽ tay', arrow: 'Mũi tên kết nối', shape: 'Hình khối',
+                sticky: 'Sticker Ghi chú', text: 'Chữ viết', stamp: 'Biểu tượng', image: 'Hình ảnh'
+            };
+            document.getElementById('propPanelTitle').textContent = selectedEls.length > 1 ? `Đã chọn ${selectedEls.length} mục` : (titleMap[activeType] || 'Thuộc tính');
+
+            // Populate Stroke / Main Color Swatches
+            const colorSection = document.getElementById('propColorSection');
+            const fillSection = document.getElementById('propFillSection');
+            const sizeSection = document.getElementById('propSizeSection');
+            const fontSection = document.getElementById('propFontSection');
+            const arrowSection = document.getElementById('propArrowSection');
+
+            colorSection.classList.toggle('hidden', activeType === 'image');
+            fillSection.classList.toggle('hidden', activeType !== 'shape' && activeType !== 'stamp');
+            sizeSection.classList.toggle('hidden', activeType === 'image' || activeType === 'stamp');
+            fontSection.classList.toggle('hidden', activeType !== 'text' && activeType !== 'sticky');
+            arrowSection.classList.toggle('hidden', activeType !== 'arrow');
+
+            // Render Main Color Swatches (for sticky, changes fillColor; otherwise strokeColor)
+            const swatchesEl = document.getElementById('propColorSwatches');
+            const palette = activeType === 'sticky' ? STICKY_COLORS.map(c => c.bg) : STROKE_COLORS;
+            swatchesEl.innerHTML = palette.map(hex => `
+                <button class="color-swatch w-7 h-7 rounded-full border border-slate-300 dark:border-slate-600 transition hover:scale-110 cursor-pointer"
+                    style="background-color: ${hex}" data-color="${hex}"></button>
+            `).join('');
+
+            swatchesEl.querySelectorAll('.color-swatch').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const col = btn.dataset.color;
+                    if (selectedEls.length > 0) {
+                        selectedEls.forEach(el => {
+                            if (el.locked) return;
+                            if (el.type === 'sticky') el.fillColor = col;
+                            else el.strokeColor = col;
+                        });
+                        pushHistory();
+                        render();
+                    } else {
+                        if (state.tool === 'sticky') state.subTool.stickyColor = col;
+                        else state.subTool.strokeColor = col;
+                    }
+                });
+            });
+
+            // Fill Color Swatches for Shapes & Stamps
+            if (!fillSection.classList.contains('hidden')) {
+                const fillSwatchesEl = document.getElementById('propFillSwatches');
+                const fillColors = ['transparent', '#ffffff', '#fef08a', '#fbcfe8', '#bae6fd', '#bbf7d0', '#fed7aa', '#e9d5ff', '#f87171', '#38bdf8', '#4ade80', '#1e293b'];
+                fillSwatchesEl.innerHTML = fillColors.map(hex => `
+                    <button class="fill-swatch w-7 h-7 rounded-full border border-slate-300 dark:border-slate-600 transition hover:scale-110 cursor-pointer flex items-center justify-center text-[10px]"
+                        style="background-color: ${hex === 'transparent' ? '#fff' : hex}" data-fill="${hex}">
+                        ${hex === 'transparent' ? '🚫' : ''}
+                    </button>
+                `).join('');
+                fillSwatchesEl.querySelectorAll('.fill-swatch').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const f = btn.dataset.fill;
+                        if (selectedEls.length > 0) {
+                            selectedEls.forEach(el => { if (!el.locked) el.fillColor = f; });
+                            pushHistory();
+                            render();
+                        } else {
+                            state.subTool.fillColor = f;
+                        }
+                    });
+                });
+            }
+
+            // Size Slider (Font Size vs Stroke Width)
+            const sizeSlider = document.getElementById('propSizeSlider');
+            if (activeType === 'text' || activeType === 'sticky') {
+                document.getElementById('propSizeLabel').textContent = 'Cỡ chữ';
+                sizeSlider.min = 14;
+                sizeSlider.max = 64;
+                const val = target ? (target.fontSize || 24) : state.subTool.fontSize;
+                sizeSlider.value = val;
+                document.getElementById('propSizeValue').textContent = `${val}px`;
+            } else {
+                document.getElementById('propSizeLabel').textContent = 'Độ dày nét';
+                sizeSlider.min = 1;
+                sizeSlider.max = 24;
+                const val = target ? (target.strokeWidth || 4) : state.subTool.strokeWidth;
+                sizeSlider.value = val;
+                document.getElementById('propSizeValue').textContent = `${val}px`;
+            }
+
+            // Opacity Slider
+            const opSlider = document.getElementById('propOpacitySlider');
+            const opVal = target && target.opacity !== undefined ? Math.round(target.opacity * 100) : 100;
+            opSlider.value = opVal;
+            document.getElementById('propOpacityValue').textContent = `${opVal}%`;
+
+            // Arrow Checkboxes
+            if (activeType === 'arrow') {
+                document.getElementById('arrowDashedCheck').checked = target ? !!target.arrowDashed : state.subTool.arrowDashed;
+            }
+
+            lucide.createIcons();
+        }
+
+        // Lock / Unlock Button Handler
+        document.getElementById('lockElementBtn').addEventListener('click', () => {
+            if (state.selectedIds.length === 0) return;
+            const firstEl = state.elements.find(e => e.id === state.selectedIds[0]);
+            const targetLockState = !firstEl?.locked;
+
+            state.selectedIds.forEach(id => {
+                const el = state.elements.find(e => e.id === id);
+                if (el) el.locked = targetLockState;
+            });
+
+            updatePropertiesPanel();
+            pushHistory();
+            render();
+            showToast(targetLockState ? '🔒 Đã khóa vị trí phần tử' : '🔓 Đã mở khóa phần tử');
+        });
+
+        // Size Slider Listener
+        document.getElementById('propSizeSlider').addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            document.getElementById('propSizeValue').textContent = `${val}px`;
+            const selectedEls = state.elements.filter(item => state.selectedIds.includes(item.id));
+            if (selectedEls.length > 0) {
+                selectedEls.forEach(el => {
+                    if (el.locked) return;
+                    if (el.type === 'text' || el.type === 'sticky') el.fontSize = val;
+                    else el.strokeWidth = val;
+                });
+                render();
+            } else {
+                if (state.tool === 'text') state.subTool.fontSize = val;
+                else state.subTool.strokeWidth = val;
+            }
+        });
+        document.getElementById('propSizeSlider').addEventListener('change', () => pushHistory());
+
+        // Opacity Slider Listener
+        document.getElementById('propOpacitySlider').addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            document.getElementById('propOpacityValue').textContent = `${val}%`;
+            state.selectedIds.forEach(id => {
+                const el = state.elements.find(item => item.id === id);
+                if (el && !el.locked) el.opacity = val / 100;
+            });
+            render();
+        });
+        document.getElementById('propOpacitySlider').addEventListener('change', () => pushHistory());
+
+        // Font Family Buttons
+        document.querySelectorAll('.font-choice-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const font = btn.dataset.font;
+                state.subTool.fontFamily = font;
+                state.selectedIds.forEach(id => {
+                    const el = state.elements.find(item => item.id === id);
+                    if (el && !el.locked && (el.type === 'text' || el.type === 'sticky')) {
+                        el.fontFamily = font;
+                    }
+                });
+                pushHistory();
+                render();
+            });
+        });
+
+        // Toggle Tilt on Sticky Notes
+        document.getElementById('toggleTiltBtn').addEventListener('click', () => {
+            state.selectedIds.forEach(id => {
+                const el = state.elements.find(item => item.id === id);
+                if (el && !el.locked) {
+                    el.tilt = el.tilt ? 0 : (Math.random() > 0.5 ? 0.045 : -0.045);
+                }
+            });
+            pushHistory();
+            render();
+        });
+
+        // Arrow Style & Dashed Toggle
+        document.querySelectorAll('.arrow-style-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const style = btn.dataset.arrow;
+                state.subTool.arrowStyle = style;
+                state.selectedIds.forEach(id => {
+                    const el = state.elements.find(item => item.id === id);
+                    if (el && !el.locked && el.type === 'arrow') el.arrowStyle = style;
+                });
+                pushHistory();
+                render();
+            });
+        });
+
+        document.getElementById('arrowDashedCheck').addEventListener('change', (e) => {
+            const dashed = e.target.checked;
+            state.subTool.arrowDashed = dashed;
+            state.selectedIds.forEach(id => {
+                const el = state.elements.find(item => item.id === id);
+                if (el && !el.locked && el.type === 'arrow') el.arrowDashed = dashed;
+            });
+            pushHistory();
+            render();
+        });
+
+        // Layer Ordering, Duplicate & Delete
+        document.getElementById('bringFrontBtn').addEventListener('click', () => {
+            if (state.selectedIds.length === 0) return;
+            const selected = state.elements.filter(e => state.selectedIds.includes(e.id));
+            const rest = state.elements.filter(e => !state.selectedIds.includes(e.id));
+            state.elements = [...rest, ...selected];
+            pushHistory();
+            render();
+        });
+
+        document.getElementById('sendBackBtn').addEventListener('click', () => {
+            if (state.selectedIds.length === 0) return;
+            const selected = state.elements.filter(e => state.selectedIds.includes(e.id));
+            const rest = state.elements.filter(e => !state.selectedIds.includes(e.id));
+            state.elements = [...selected, ...rest];
+            pushHistory();
+            render();
+        });
+
+        function duplicateSelected() {
+            if (state.selectedIds.length === 0) return;
+            const newIds = [];
+            state.selectedIds.forEach(id => {
+                const orig = state.elements.find(e => e.id === id);
+                if (orig) {
+                    const copy = JSON.parse(JSON.stringify(orig));
+                    copy.id = generateId();
+                    copy.locked = false;
+                    if (copy.type === 'pen' && copy.points) {
+                        copy.points = copy.points.map(p => ({ x: p.x + 28, y: p.y + 28 }));
+                    } else {
+                        copy.x += 28;
+                        copy.y += 28;
+                    }
+                    state.elements.push(copy);
+                    newIds.push(copy.id);
+                }
+            });
+            state.selectedIds = newIds;
+            updatePropertiesPanel();
+            pushHistory();
+            render();
+            showToast('Đã nhân bản đối tượng');
+        }
+
+        function deleteSelected() {
+            if (state.selectedIds.length === 0) return;
+            const unlockedToDelete = state.selectedIds.filter(id => {
+                const el = state.elements.find(e => e.id === id);
+                return el && !el.locked;
+            });
+            if (unlockedToDelete.length === 0) {
+                showToast('Không thể xóa vì đối tượng đang bị khóa!');
+                return;
+            }
+            state.elements = state.elements.filter(e => !unlockedToDelete.includes(e.id));
+            state.selectedIds = [];
+            updatePropertiesPanel();
+            pushHistory();
+            render();
+        }
+
+        document.getElementById('duplicateBtn').addEventListener('click', duplicateSelected);
+        document.getElementById('deleteSelectedBtn').addEventListener('click', deleteSelected);
+
+        // ==========================================
+        // 13. ZOOM, GRID, THEME, EXPORT & MODALS
+        // ==========================================
+        function updateZoomLabel() {
+            document.getElementById('zoomResetBtn').textContent = `${Math.round(state.camera.zoom * 100)}%`;
+        }
+
+        function setZoom(newZoom) {
+            const centerX = (canvas.width / dpr) / 2;
+            const centerY = (canvas.height / dpr) / 2;
+            const worldCenter = screenToWorld(centerX, centerY);
+            state.camera.zoom = Math.min(4, Math.max(0.2, newZoom));
+            state.camera.x = centerX - worldCenter.x * state.camera.zoom;
+            state.camera.y = centerY - worldCenter.y * state.camera.zoom;
+            updateZoomLabel();
+            render();
+        }
+
+        function fitContentToScreen() {
+            if (state.elements.length === 0) {
+                state.camera = { x: 0, y: 0, zoom: 1 };
+                updateZoomLabel();
+                render();
+                return;
+            }
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            state.elements.forEach(el => {
+                const b = getElementBounds(el);
+                if (b.x < minX) minX = b.x;
+                if (b.y < minY) minY = b.y;
+                if (b.x + b.width > maxX) maxX = b.x + b.width;
+                if (b.y + b.height > maxY) maxY = b.y + b.height;
+            });
+
+            const contentW = maxX - minX + 140;
+            const contentH = maxY - minY + 180;
+            const screenW = canvas.width / dpr;
+            const screenH = canvas.height / dpr;
+
+            const zoom = Math.min(1.1, Math.max(0.25, Math.min(screenW / contentW, screenH / contentH)));
+            state.camera.zoom = zoom;
+            state.camera.x = (screenW - (maxX - minX) * zoom) / 2 - minX * zoom;
+            state.camera.y = (screenH - (maxY - minY) * zoom) / 2 - minY * zoom + 20;
+            updateZoomLabel();
+            render();
+        }
+
+        document.getElementById('zoomInBtn').addEventListener('click', () => setZoom(state.camera.zoom * 1.15));
+        document.getElementById('zoomOutBtn').addEventListener('click', () => setZoom(state.camera.zoom * 0.85));
+        document.getElementById('zoomResetBtn').addEventListener('click', () => setZoom(1));
+        document.getElementById('fitContentBtn').addEventListener('click', fitContentToScreen);
+
+        // Grid Toggle
+        document.getElementById('toggleGridBtn').addEventListener('click', () => {
+            const modes = ['dots', 'lines', 'none'];
+            const labels = { dots: 'Lưới chấm', lines: 'Lưới ô vuông', none: 'Nền trơn' };
+            const nextIdx = (modes.indexOf(state.gridMode) + 1) % modes.length;
+            state.gridMode = modes[nextIdx];
+            document.getElementById('gridTypeLabel').textContent = labels[state.gridMode];
+            render();
+        });
+
+        // Theme Toggle (Light / Dark)
+        document.getElementById('toggleThemeBtn').addEventListener('click', () => {
+            state.darkMode = !state.darkMode;
+            const body = document.getElementById('appBody');
+            const icon = document.getElementById('themeIcon');
+            if (state.darkMode) {
+                body.classList.add('dark', 'bg-slate-900', 'text-slate-100');
+                icon.setAttribute('data-lucide', 'sun');
+            } else {
+                body.classList.remove('dark', 'bg-slate-900', 'text-slate-100');
+                icon.setAttribute('data-lucide', 'moon');
+            }
+            lucide.createIcons();
+            render();
+        });
+
+        // Undo / Redo Buttons
+        document.getElementById('undoBtn').addEventListener('click', undo);
+        document.getElementById('redoBtn').addEventListener('click', redo);
+        document.getElementById('mobileUndoBtn').addEventListener('click', undo);
+        document.getElementById('mobileRedoBtn').addEventListener('click', redo);
+
+        // Board Title Change
+        document.getElementById('boardTitleInput').addEventListener('input', (e) => {
+            state.boardTitle = e.target.value;
+            scheduleCloudSave();
+        });
+
+        // File Menu Dropdown
+        const fileDropdown = document.getElementById('fileMenuDropdown');
+        document.getElementById('fileMenuBtn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            fileDropdown.classList.toggle('hidden');
+        });
+        window.addEventListener('click', () => fileDropdown.classList.add('hidden'));
+
+        // Export High-Res PNG
+        document.getElementById('exportPngBtn').addEventListener('click', () => {
+            if (state.elements.length === 0) {
+                showToast('Bảng đang trống, hãy vẽ nội dung trước khi xuất ảnh!');
+                return;
+            }
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            state.elements.forEach(el => {
+                const b = getElementBounds(el);
+                if (b.x < minX) minX = b.x;
+                if (b.y < minY) minY = b.y;
+                if (b.x + b.width > maxX) maxX = b.x + b.width;
+                if (b.y + b.height > maxY) maxY = b.y + b.height;
+            });
+
+            const padding = 48;
+            const exportW = Math.max(400, (maxX - minX) + padding * 2);
+            const exportH = Math.max(300, (maxY - minY) + padding * 2);
+
+            const exportCanvas = document.createElement('canvas');
+            const scale = 2; // 2x Retina quality
+            exportCanvas.width = exportW * scale;
+            exportCanvas.height = exportH * scale;
+            const exCtx = exportCanvas.getContext('2d');
+
+            exCtx.scale(scale, scale);
+            exCtx.fillStyle = state.darkMode ? '#0f172a' : '#ffffff';
+            exCtx.fillRect(0, 0, exportW, exportH);
+
+            exCtx.translate(-minX + padding, -minY + padding);
+            state.elements.forEach(el => drawElement(exCtx, el));
+
+            const link = document.createElement('a');
+            link.download = `${state.boardTitle || 'Bang-Trang'}_${currentRoomId}.png`;
+            link.href = exportCanvas.toDataURL('image/png');
+            link.click();
+            showToast('🎉 Đã xuất ảnh kết quả PNG chất lượng cao!');
+        });
+
+        // Save Project JSON
+        document.getElementById('saveJsonBtn').addEventListener('click', () => {
+            const payload = {
+                version: '1.0',
+                title: state.boardTitle,
+                elements: state.elements
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${state.boardTitle || 'Du-an'}_${currentRoomId}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Đã lưu file dự án (.json) về máy!');
+        });
+
+        // Load Project JSON
+        document.getElementById('loadJsonBtn').addEventListener('click', () => {
+            document.getElementById('jsonFileInput').click();
+        });
+
+        document.getElementById('jsonFileInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const parsed = JSON.parse(ev.target.result);
+                    if (Array.isArray(parsed.elements)) {
+                        state.elements = parsed.elements;
+                        if (parsed.title) {
+                            state.boardTitle = parsed.title;
+                            document.getElementById('boardTitleInput').value = parsed.title;
+                        }
+                        state.selectedIds = [];
+                        updatePropertiesPanel();
+                        fitContentToScreen();
+                        pushHistory();
+                        render();
+                        showToast('Đã mở dự án thành công!');
+                    }
+                } catch (err) {
+                    showToast('File dự án không hợp lệ!');
+                }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        });
+
+        // Clear Board
+        document.getElementById('clearBoardBtn').addEventListener('click', () => {
+            state.elements = [];
+            state.selectedIds = [];
+            updatePropertiesPanel();
+            pushHistory();
+            render();
+            showToast('Đã làm sạch bảng trắng');
+        });
+
+        // Share Modal & Room Controls
+        const shareModal = document.getElementById('shareModal');
+        document.getElementById('openShareModalBtn').addEventListener('click', () => {
+            document.getElementById('userNameInput').value = userDisplayName;
+            document.getElementById('shareLinkInput').value = window.location.href;
+            shareModal.classList.remove('hidden');
+        });
+        document.getElementById('closeShareModalBtn').addEventListener('click', () => {
+            shareModal.classList.add('hidden');
+        });
+
+        function copyTextFallback(text, successMsg) {
+            const tempInput = document.createElement('input');
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast(successMsg);
+        }
+
+        document.getElementById('copyRoomBtn').addEventListener('click', () => {
+            copyTextFallback(currentRoomId, `Đã sao chép mã phòng: ${currentRoomId}`);
+        });
+
+        document.getElementById('copyCommentLinkBtn').addEventListener('click', () => {
+            copyTextFallback(document.getElementById('commentShareLinkInput').value, 'Đã sao chép Link Thảo luận & Comment (Khóa bản gốc)!');
+        });
+
+        document.getElementById('copyShareLinkBtn').addEventListener('click', () => {
+            copyTextFallback(document.getElementById('shareLinkInput').value, 'Đã sao chép Link Đồng thiết kế!');
+        });
+
+        document.getElementById('saveFirebaseUrlBtn').addEventListener('click', () => {
+            const url = document.getElementById('customFirebaseUrlInput').value.trim();
+            if (url && url.startsWith('https://')) {
+                customRtdbUrl = url;
+                localStorage.setItem('sketchboard_rtdb_url', url);
+                connectToCustomRtdb(currentRoomId);
+                showToast('Đã kết nối Server Online Firebase RTDB!');
+            } else if (!url) {
+                customRtdbUrl = '';
+                localStorage.removeItem('sketchboard_rtdb_url');
+                showToast('Đã ngắt kết nối Firebase RTDB');
+            } else {
+                showToast('Vui lòng nhập đúng đường dẫn https://...firebaseio.com');
+            }
+        });
+
+        document.getElementById('updateNameBtn').addEventListener('click', () => {
+            const val = document.getElementById('userNameInput').value.trim();
+            if (val) {
+                userDisplayName = val;
+                updateMyPresence(dragStartWorld.x, dragStartWorld.y);
+                showToast(`Đã đổi tên thành: ${userDisplayName}`);
+            }
+        });
+
+        document.getElementById('joinRoomBtn').addEventListener('click', () => {
+            const targetRoom = document.getElementById('joinRoomInput').value.trim().toUpperCase();
+            if (targetRoom.length >= 3) {
+                shareModal.classList.add('hidden');
+                state.elements = [];
+                state.comments = [];
+                state.selectedIds = [];
+                connectToRoom(targetRoom);
+                showToast(`Đã tham gia phòng: ${targetRoom}`);
+            } else {
+                showToast('Vui lòng nhập mã phòng hợp lệ!');
+            }
+        });
+
+        // ==========================================
+        // 13B. PINNED COMMENTS & DISCUSSION DRAWER LOGIC
+        // ==========================================
+        const discussionDrawer = document.getElementById('discussionDrawer');
+
+        document.getElementById('toggleDiscussionBtn').addEventListener('click', () => {
+            discussionDrawer.classList.toggle('hidden');
+            if (!discussionDrawer.classList.contains('hidden')) {
+                renderCommentsList();
+            }
+        });
+
+        document.getElementById('closeDiscussionBtn').addEventListener('click', () => {
+            discussionDrawer.classList.add('hidden');
+        });
+
+        document.getElementById('activatePinCommentBtn').addEventListener('click', () => {
+            setTool('comment');
+            showToast('Nhấn vào vị trí bất kỳ trên bản vẽ để đặt ghim góp ý!');
+        });
+
+        function createPinnedCommentAt(wx, wy) {
+            const nextNum = state.comments.filter(c => c.x !== null && c.x !== undefined).length + 1;
+            const newComment = {
+                id: 'cmt_' + Date.now().toString(36),
+                number: nextNum,
+                x: Math.round(wx),
+                y: Math.round(wy),
+                author: userDisplayName,
+                color: myUserColor,
+                text: '',
+                createdAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+                resolved: false,
+                replies: []
+            };
+            state.comments.push(newComment);
+            state.activeCommentId = newComment.id;
+            state.replyingToCommentId = newComment.id;
+
+            discussionDrawer.classList.remove('hidden');
+            renderCommentsList();
+            render();
+
+            const replyBanner = document.getElementById('replyingToBanner');
+            replyBanner.classList.remove('hidden');
+            document.getElementById('replyingToLabel').textContent = `Nhập nội dung cho Ghim #${nextNum}:`;
+            const input = document.getElementById('newCommentInput');
+            input.placeholder = `Góp ý tại vị trí Ghim #${nextNum}...`;
+            input.focus();
+            scheduleCloudSave();
+        }
+
+        function openDiscussionAndFocusComment(commentObj) {
+            discussionDrawer.classList.remove('hidden');
+            renderCommentsList();
+            const replyBanner = document.getElementById('replyingToBanner');
+            replyBanner.classList.remove('hidden');
+            document.getElementById('replyingToLabel').textContent = `Đang trả lời Ghim #${commentObj.number}`;
+            document.getElementById('newCommentInput').focus();
+        }
+
+        document.getElementById('cancelReplyBtn').addEventListener('click', () => {
+            state.replyingToCommentId = null;
+            document.getElementById('replyingToBanner').classList.add('hidden');
+            document.getElementById('newCommentInput').placeholder = 'Nhập ý kiến thảo luận chung...';
+        });
+
+        function submitCommentOrReply() {
+            const input = document.getElementById('newCommentInput');
+            const content = input.value.trim();
+            if (!content) return;
+
+            const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+
+            if (state.replyingToCommentId) {
+                const target = state.comments.find(c => c.id === state.replyingToCommentId);
+                if (target) {
+                    if (!target.text) {
+                        target.text = content;
+                    } else {
+                        target.replies.push({
+                            author: userDisplayName,
+                            color: myUserColor,
+                            text: content,
+                            createdAt: timeStr
+                        });
+                    }
+                }
+            } else {
+                // General chat message in discussion board
+                state.comments.push({
+                    id: 'msg_' + Date.now().toString(36),
+                    number: null,
+                    x: null,
+                    y: null,
+                    author: userDisplayName,
+                    color: myUserColor,
+                    text: content,
+                    createdAt: timeStr,
+                    resolved: false,
+                    replies: []
+                });
+            }
+
+            input.value = '';
+            renderCommentsList();
+            render();
+            scheduleCloudSave();
+        }
+
+        document.getElementById('sendCommentBtn').addEventListener('click', submitCommentOrReply);
+        document.getElementById('newCommentInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') submitCommentOrReply();
+        });
+
+        function renderCommentsList() {
+            const container = document.getElementById('commentListContainer');
+            document.getElementById('commentCountBadge').textContent = state.comments.length;
+
+            if (state.comments.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 px-4 space-y-2">
+                        <div class="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 mx-auto flex items-center justify-center">
+                            <i data-lucide="message-circle" class="w-5 h-5"></i>
+                        </div>
+                        <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">Chưa có bình luận nào</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Nhấn nút <strong>"Ghim ngay"</strong> hoặc chọn công cụ <strong>Ghim Comment</strong> bên trái rồi nhấn lên bản vẽ để góp ý!</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = state.comments.map(c => {
+                const isPinned = c.x !== null && c.x !== undefined;
+                const isSelected = state.activeCommentId === c.id;
+                return `
+                    <div class="comment-card p-3 rounded-xl border transition cursor-pointer ${isSelected ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-900/30 shadow-sm' : 'border-slate-200/80 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-700/30 hover:border-amber-300'}" data-cid="${c.id}">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <div class="flex items-center gap-1.5">
+                                ${isPinned ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold text-white" style="background-color:${c.resolved ? '#10b981' : (c.color || '#f59e0b')}">${c.resolved ? '✓ Đã xong' : '#' + c.number}</span>` : ''}
+                                <span class="text-xs font-bold text-slate-800 dark:text-slate-100">${c.author}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[10px] text-slate-400">${c.createdAt || ''}</span>
+                                ${(!isCommenterOnly && isPinned) ? `
+                                    <button class="resolve-cmt-btn text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-700 font-semibold" data-cid="${c.id}" title="Đánh dấu đã xử lý">
+                                        ${c.resolved ? 'Mở lại' : 'Xong ✓'}
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap">${c.text || '<em class="text-slate-400">(Đang nhập nội dung ghim...)</em>'}</p>
+                        ${(c.replies && c.replies.length > 0) ? `
+                            <div class="mt-2 pl-2.5 border-l-2 border-amber-300 dark:border-amber-700 space-y-1.5">
+                                ${c.replies.map(r => `
+                                    <div class="text-[11px]">
+                                        <span class="font-bold text-slate-700 dark:text-slate-200">${r.author}:</span>
+                                        <span class="text-slate-600 dark:text-slate-300">${r.text}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                        <div class="mt-2 flex justify-end">
+                            <button class="reply-cmt-btn text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline" data-cid="${c.id}">Trả lời</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Bind card click to pan camera smoothly to the pinned location
+            container.querySelectorAll('.comment-card').forEach(card => {
+                card.addEventListener('click', () => {
+                    const cid = card.dataset.cid;
+                    const c = state.comments.find(item => item.id === cid);
+                    if (!c) return;
+                    state.activeCommentId = cid;
+                    if (c.x !== null && c.x !== undefined) {
+                        const screenW = canvas.width / dpr;
+                        const screenH = canvas.height / dpr;
+                        state.camera.x = screenW / 2 - c.x * state.camera.zoom;
+                        state.camera.y = screenH / 2 - c.y * state.camera.zoom;
+                    }
+                    renderCommentsList();
+                    render();
+                });
+            });
+
+            container.querySelectorAll('.reply-cmt-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const cid = btn.dataset.cid;
+                    const c = state.comments.find(item => item.id === cid);
+                    if (!c) return;
+                    state.replyingToCommentId = cid;
+                    const replyBanner = document.getElementById('replyingToBanner');
+                    replyBanner.classList.remove('hidden');
+                    document.getElementById('replyingToLabel').textContent = c.number ? `Đang trả lời Ghim #${c.number}` : `Trả lời ${c.author}`;
+                    document.getElementById('newCommentInput').focus();
+                });
+            });
+
+            container.querySelectorAll('.resolve-cmt-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const cid = btn.dataset.cid;
+                    const c = state.comments.find(item => item.id === cid);
+                    if (c) {
+                        c.resolved = !c.resolved;
+                        renderCommentsList();
+                        render();
+                        scheduleCloudSave();
+                    }
+                });
+            });
+
+            lucide.createIcons();
+        }
+
+        // Templates Modal
+        const templatesModal = document.getElementById('templatesModal');
+        document.getElementById('openTemplatesBtn').addEventListener('click', () => {
+            templatesModal.classList.remove('hidden');
+        });
+        document.getElementById('closeTemplatesModalBtn').addEventListener('click', () => {
+            templatesModal.classList.add('hidden');
+        });
+        document.querySelectorAll('.template-card').forEach(card => {
+            card.addEventListener('click', () => {
+                loadTemplate(card.dataset.template, true);
+                templatesModal.classList.add('hidden');
+                showToast('Đã áp dụng mẫu sơ đồ!');
+            });
+        });
+
+        // ==========================================
+        // 14. KEYBOARD SHORTCUTS
+        // ==========================================
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+
+            if (e.code === 'Space' && !spacePressed) {
+                spacePressed = true;
+                canvas.style.cursor = 'grab';
+            }
+
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                e.preventDefault();
+                if (e.shiftKey) redo();
+                else undo();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+                e.preventDefault();
+                redo();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+                e.preventDefault();
+                duplicateSelected();
+            } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                deleteSelected();
+            } else if (e.key.toLowerCase() === 'v') setTool('select');
+            else if (e.key.toLowerCase() === 'h') setTool('pan');
+            else if (e.key.toLowerCase() === 'c') setTool('comment');
+            else if (e.key.toLowerCase() === 'p') setTool('pen');
+            else if (e.key.toLowerCase() === 'a') setTool('arrow');
+            else if (e.key.toLowerCase() === 'r') setTool('shape');
+            else if (e.key.toLowerCase() === 's') setTool('sticky');
+            else if (e.key.toLowerCase() === 't') setTool('text');
+            else if (e.key.toLowerCase() === 'e') setTool('eraser');
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                spacePressed = false;
+                canvas.style.cursor = state.tool === 'pan' ? 'grab' : 'default';
+            }
+        });
+
+        // ==========================================
+        // 15. INITIALIZATION
+        // ==========================================
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = () => {
+            lucide.createIcons();
+            resizeCanvas();
+            initFirebase();
+        };
+    </script>
+</body>
+</html>
