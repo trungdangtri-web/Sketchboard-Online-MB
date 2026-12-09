@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>SketchBoard VN - Bảng Trắng Thảo Luận & Thiết Kế Trực Tuyến</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -119,7 +119,34 @@
             padding: 0;
             justify-content: center;
         }
-    </style>
+    
+/* Responsive layout: phone and tablet. Desktop remains unchanged. */
+@media (max-width: 1024px) {
+  #mainToolbar { left: 8px !important; top: auto !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; transform: none !important; flex-direction: row !important; flex-wrap: nowrap !important; max-width: calc(100vw - 16px); overflow-x: auto; overflow-y: hidden; gap: 3px !important; border-radius: 14px !important; scrollbar-width: thin; }
+  #mainToolbar .tool-btn, #mainToolbar button { flex: 0 0 38px; width: 38px !important; height: 38px !important; }
+  #mainToolbar > div { flex: 0 0 1px; width: 1px !important; height: 25px !important; margin: 5px 2px !important; }
+  #discussionDrawer { right: 8px !important; top: 66px !important; bottom: 64px !important; width: min(340px, calc(100vw - 16px)) !important; }
+  #toolOptionsPopover { max-width: min(320px, calc(100vw - 16px)) !important; }
+  button, input, textarea { touch-action: manipulation; }
+  input, textarea { user-select: text; -webkit-user-select: text; }
+}
+@media (max-width: 600px) {
+  header { left: 6px !important; right: 6px !important; top: max(5px, env(safe-area-inset-top)) !important; max-width: calc(100vw - 12px); }
+  header > div { max-width: 100%; min-width: 0; gap: 4px !important; padding: 5px !important; flex-wrap: wrap; }
+  header button { padding: 7px !important; min-height: 34px; }
+  header input { min-width: 0 !important; max-width: 110px !important; }
+  #discussionDrawer { left: 6px !important; right: 6px !important; top: 58px !important; bottom: 62px !important; width: auto !important; max-width: none !important; }
+  #mainToolbar { left: 6px !important; right: 6px !important; bottom: calc(5px + env(safe-area-inset-bottom)) !important; max-width: none !important; padding: 4px !important; }
+  #mainToolbar .tool-btn, #mainToolbar button { flex-basis: 40px; width: 40px !important; height: 40px !important; }
+  #toolOptionsPopover { left: 6px !important; top: auto !important; bottom: 60px !important; transform: none !important; max-height: 45dvh; overflow-y: auto; }
+  #viewerNoticeBanner { max-width: calc(100vw - 20px); font-size: 11px; }
+  [role="dialog"] { max-width: calc(100vw - 16px) !important; max-height: 88dvh; overflow-y: auto; }
+}
+@media (max-height: 500px) and (max-width: 1024px) {
+  #discussionDrawer { top: 48px !important; bottom: 52px !important; }
+  #mainToolbar { bottom: 3px !important; }
+}
+</style>
 </head>
 <body class="bg-slate-50 text-slate-800 transition-colors duration-200" id="appBody">
 
@@ -709,7 +736,7 @@
             activeCommentId: null, // Currently selected comment pin
             replyingToCommentId: null,
             selectedIds: [], // Currently selected element IDs
-            tool: isCommenterOnly ? 'comment' : 'select', // select, pan, comment, pen, arrow, shape, sticky, text, stamp, eraser
+            tool: 'select', // select, pan, comment, pen, arrow, shape, sticky, text, stamp, eraser
             subTool: {
                 stickyColor: '#fef08a', // Soft yellow
                 shapeType: 'rect', // rect, circle, diamond, bubble
@@ -942,7 +969,7 @@
 
                 // Open Discussion Drawer automatically for Commenters
                 document.getElementById('discussionDrawer').classList.remove('hidden');
-                setTool('comment');
+                setTool('select');
                 bottomHint.title = 'Góp ý, thêm Sticker hoặc Icon';
                 bottomHint.innerHTML = `<i data-lucide="message-circle" class="w-4 h-4"></i><span>Góp ý, Sticker và Icon</span>`;
             } else {
@@ -4022,6 +4049,7 @@
                             </div>
                         ` : ''}
                         <div class="mt-2 flex justify-end">
+                            <button type="button" class="delete-cmt-btn ml-3 text-[11px] font-semibold text-red-600 dark:text-red-400 hover:underline" data-cid="${c.id}" title="Xóa thảo luận và các trả lời">Xóa</button>
                             <button class="reply-cmt-btn text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline" data-cid="${c.id}">Trả lời</button>
                         </div>
                     </div>
@@ -4043,6 +4071,26 @@
                     }
                     renderCommentsList();
                     render();
+                });
+            });
+
+            container.querySelectorAll('.delete-cmt-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const cid = btn.dataset.cid;
+                    const comment = state.comments.find(c => String(c.id) === String(cid));
+                    if (!comment) return;
+                    // Owner/editor may manage all feedback; guests may delete only their own.
+                    if (isCommenterOnly && comment.author !== userDisplayName) {
+                        showToast('Bạn chỉ có thể xóa góp ý của mình.');
+                        return;
+                    }
+                    if (!window.confirm('Xóa thảo luận này và tất cả câu trả lời?')) return;
+                    state.comments = state.comments.filter(c => String(c.id) !== String(cid));
+                    if (state.activeCommentId === cid) state.activeCommentId = null;
+                    if (state.replyingToCommentId === cid) state.replyingToCommentId = null;
+                    renderCommentsList(); render(); scheduleCloudSave();
+                    showToast('Đã xóa thảo luận.');
                 });
             });
 
