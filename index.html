@@ -634,6 +634,15 @@
         let lastLocalSignature = '';
         let lastLocalMutationAt = 0;
         let localSaveTimer = null;
+        let localRevision = 0;
+        let savedRevision = 0;
+        let cloudSaveRunning = false;
+        let cloudSaveRequested = false;
+        let roomGeneration = 0;
+        let lastRemoteUpdatedAt = 0;
+        let shareSnapshotTime = 0;
+        let shareSnapshotLoaded = false;
+        let cloudSaveSucceeded = false;
         let renderFrameId = 0;
         const elementBoundsCache = new WeakMap();
 
@@ -664,7 +673,7 @@
             }
 
             if (!room || room.length < 3) {
-                room = 'VN-' + Math.floor(1000 + Math.random() * 9000);
+                room = localStorage.getItem('sketchboard_last_room') || ('VN-' + Math.floor(1000 + Math.random() * 9000));
             }
             return {
                 roomId: room.toUpperCase(),
@@ -673,6 +682,11 @@
         }
 
         const initialParams = getUrlParams();
+        localStorage.setItem('sketchboard_last_room', initialParams.roomId);
+        if (!new URLSearchParams(location.search).get('room')) {
+            const u = new URL(location.href); u.searchParams.set('room', initialParams.roomId);
+            u.searchParams.set('role', initialParams.role); history.replaceState(null, '', u);
+        }
         let currentRoomId = initialParams.roomId;
         let currentUserRole = initialParams.role; // 'edit' (Owner/Designer) or 'comment' (Viewer/Commenter)
         let isCommenterOnly = currentUserRole === 'comment';
@@ -704,7 +718,7 @@
                 fillColor: 'transparent',
                 strokeWidth: 4,
                 fontFamily: 'Patrick Hand',
-                fontSize: 24,
+                fontSize: 11,
                 arrowStyle: 'curved',
                 arrowDashed: false
             },
@@ -1025,25 +1039,35 @@
             }
         }
 
-        function loadLocalFallbackBoard() {
-            const saved = localStorage.getItem('sketchboard_data_' + currentRoomId);
-            if (saved) {
-                try {
-                    const parsed = JSON.parse(saved);
-                    state.elements = parsed.elements || [];
-                    state.comments = parsed.comments || [];
-                    if (parsed.title) {
-                        state.boardTitle = parsed.title;
-                        document.getElementById('boardTitleInput').value = parsed.title;
-                    }
-                    renderCommentsList();
-                    render();
-                    return;
-                } catch (e) {}
-            }
-            loadDefaultStarterBoard();
+        function restoreLocalBoard() {
+            try {
+                const raw = localStorage.getItem('sketchboard_data_' + currentRoomId);
+                if (!raw) return false;
+                const data = JSON.parse(raw);
+                if (!Array.isArray(data.elements)) return false;
+                state.elements = data.elements;
+                state.comments = Array.isArray(data.comments) ? data.comments : [];
+                state.boardTitle = data.title || state.boardTitle;
+                document.getElementById('boardTitleInput').value = state.boardTitle;
+                lastLocalMutationAt = Number(data.updatedAt) || 0;
+                state.history = [cloneElements(state.elements)]; state.historyIndex = 0;
+                updateHistoryButtons(); renderCommentsList(); render();
+                return true;
+            } catch (e) { console.warn('Local restore failed', e); return false; }
         }
-
+        function persistLocalBoard() {
+            try {
+                const payload = JSON.stringify({ title: state.boardTitle, elements: state.elements,
+                    comments: state.comments, updatedAt: lastLocalMutationAt || Date.now() });
+                localStorage.setItem('sketchboard_data_' + currentRoomId, payload);
+                lastLocalSignature = payload;
+                savedRevision = localRevision;
+                return true;
+            } catch (e) { updateSyncBadge('Bộ nhớ đầy - hãy xuất JSON', 'amber'); return false; }
+        }
+        function loadLocalFallbackBoard() {
+            if (!restoreLocalBoard()) loadDefaultStarterBoard();
+        }
         function updateSyncBadge(text, color = 'emerald') {
             const badge = document.getElementById('syncStatusBadge');
             const label = document.getElementById('syncStatusText');
@@ -1080,108 +1104,189 @@
             localStorage.setItem('sketchboard_rtdb_url', customRtdbUrl);
         }
 
+        function bytesToBase64Url(bytes) {
+            let binary = '';
+            for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+        }
+        function base64UrlToBytes(text) {
+            const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
+            const binary = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+            return Uint8Array.from(binary, c => c.charCodeAt(0));
+        }
+        async function encodeShareSnapshot() {
+            const data = JSON.stringify({ version: 2, title: state.boardTitle, elements: state.elements,
+                comments: state.comments, updatedAt: Date.now() });
+            let bytes = new TextEncoder().encode(data);
+            let prefix = 'u';
+            if (typeof CompressionStream !== 'undefined') {
+                const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+                bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+                prefix = 'g';
+            }
+            const token = prefix + bytesToBase64Url(bytes);
+            return token.length <= 55000 ? token : null;
+        }
+        async function restoreShareSnapshot() {
+            const match = location.hash.match(/(?:^#|&)snapshot=([^&]+)/);
+            if (!match) return false;
+            try {
+                const token = decodeURIComponent(match[1]);
+                let bytes = base64UrlToBytes(token.slice(1));
+                if (token[0] === 'g') {
+                    if (typeof DecompressionStream === 'undefined') throw new Error('Browser does not support gzip');
+                    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+                    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+                }
+                const data = JSON.parse(new TextDecoder().decode(bytes));
+                if (!Array.isArray(data.elements)) throw new Error('Invalid snapshot');
+                state.elements = data.elements;
+                state.comments = Array.isArray(data.comments) ? data.comments : [];
+                state.boardTitle = data.title || state.boardTitle;
+                document.getElementById('boardTitleInput').value = state.boardTitle;
+                shareSnapshotTime = Number(data.updatedAt) || Date.now();
+                shareSnapshotLoaded = true;
+                lastLocalMutationAt = shareSnapshotTime;
+                state.history = [cloneElements(state.elements)]; state.historyIndex = 0;
+                updateHistoryButtons(); renderCommentsList(); render();
+                // Only save to local browser for the owner; guests must not overwrite the source design.
+                if (!isCommenterOnly) persistLocalBoard();
+                updateSyncBadge('Đã mở bản thiết kế chia sẻ', 'amber');
+                return true;
+            } catch (e) { console.warn('Cannot read share snapshot', e); return false; }
+        }
+        async function prepareShareLinks() {
+            finishInlineTextEdit();
+            persistLocalBoard();
+            const urls = buildShareUrls(currentRoomId);
+            const snapshot = await encodeShareSnapshot();
+            if (snapshot) {
+                urls.commentUrl += '#snapshot=' + snapshot;
+                urls.editUrl += '#snapshot=' + snapshot;
+            }
+            document.getElementById('commentShareLinkInput').value = urls.commentUrl;
+            document.getElementById('shareLinkInput').value = urls.editUrl;
+            if (customRtdbUrl && !cloudSaveRunning && !isCommenterOnly) await saveToCustomRtdb();
+            if (!snapshot && !cloudSaveSucceeded) {
+                showToast('Dự án lớn và chưa lưu online. Hãy kiểm tra Firebase trước khi chia sẻ.');
+            } else if (!cloudSaveSucceeded && snapshot) {
+                showToast('Link đã kèm bản thiết kế dự phòng. Đồng bộ online chưa được xác nhận.');
+            }
+        }
         function connectToCustomRtdb(roomId) {
             currentRoomId = roomId.toUpperCase();
+            localStorage.setItem('sketchboard_last_room', currentRoomId);
+            const generation = ++roomGeneration;
+            remoteEtag = null; lastRemoteSignature = ''; lastRemoteUpdatedAt = 0;
             document.getElementById('roomCodeDisplay').textContent = currentRoomId;
             document.getElementById('modalRoomCode').textContent = currentRoomId;
             const urls = buildShareUrls(currentRoomId);
             document.getElementById('commentShareLinkInput').value = urls.commentUrl;
             document.getElementById('shareLinkInput').value = urls.editUrl;
-
-            const cleanBase = customRtdbUrl.replace(/\/+$/, '');
-            const endpoint = `${cleanBase}/rooms/${currentRoomId}.json`;
-            updateSyncBadge('🟢 Online (Firebase)', 'emerald');
-            document.getElementById('firebaseConfigStatus').textContent = '🟢 Đã kết nối Firebase Online';
-
+            const endpoint = `${customRtdbUrl.replace(/\/+$/, '')}/rooms/${encodeURIComponent(currentRoomId)}.json`;
             if (rtdbPollTimer) clearInterval(rtdbPollTimer);
-
+            clearTimeout(saveTimeout);
+            if (!shareSnapshotLoaded) restoreLocalBoard(); // Never replace an opened share snapshot with old local cache.
+            updateSyncBadge('Đang kiểm tra dữ liệu...', 'indigo');
             const fetchRemoteRtdb = async (isInitial = false) => {
-                if (!isInitial && (document.hidden || isDragging || editingElementId || Date.now() - lastLocalMutationAt < 900)) return;
+                const revisionAtRequest = localRevision;
+                if (!isInitial && (document.hidden || isDragging || editingElementId || cloudSaveRunning || cloudSaveRequested || Date.now() - lastLocalMutationAt < 1500)) return;
                 try {
                     const headers = { 'X-Firebase-ETag': 'true' };
                     if (remoteEtag) headers['If-None-Match'] = remoteEtag;
                     const res = await fetch(endpoint, { headers, cache: 'no-store' });
-                    if (res.status === 304) return;
+                    if (generation !== roomGeneration || res.status === 304) return;
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                    remoteEtag = res.headers.get('etag') || null;
+                    const etag = res.headers.get('etag');
                     const data = await res.json();
-                    updateSyncBadge('🟢 Online (Firebase)', 'emerald');
-                    document.getElementById('firebaseConfigStatus').textContent = '🟢 Đã kết nối Firebase Online';
-                    if (data) {
-                        const signature = remoteEtag || `${data.updatedAt || ''}:${data.elementsJson?.length || 0}:${data.commentsJson?.length || 0}`;
-                        if (!isInitial && signature === lastRemoteSignature) return;
-                        lastRemoteSignature = signature;
-                        state.isSyncingFromRemote = true;
-                        if (data.title && document.activeElement !== document.getElementById('boardTitleInput')) {
-                            state.boardTitle = data.title;
-                            document.getElementById('boardTitleInput').value = data.title;
-                        }
-                        if (data.elementsJson) {
-                            const baseElements = JSON.parse(data.elementsJson);
-                            state.elements = mergeRemoteElements(baseElements, data.sharedElements);
-                            if (isInitial) {
-                                state.history = [cloneElements(state.elements)];
-                                state.historyIndex = 0;
-                                updateHistoryButtons();
-                            }
-                        }
-                        if (data.commentsJson) {
-                            state.comments = JSON.parse(data.commentsJson);
-                            renderCommentsList();
-                        }
-                        render();
-                        state.isSyncingFromRemote = false;
-                    } else if (isInitial && !isCommenterOnly) {
-                        loadDefaultStarterBoard();
-                        saveToCustomRtdb();
+                    const remoteTime = Number(data?.updatedAt) || 0;
+                    // Never replace newer local edits with an older server snapshot.
+                    if (data && remoteTime < Math.max(lastLocalMutationAt, shareSnapshotTime) && !isCommenterOnly) {
+                        cloudSaveRequested = true; saveToCustomRtdb(); return;
                     }
+                    if (cloudSaveRunning || cloudSaveRequested || localRevision !== revisionAtRequest) return;
+                    remoteEtag = etag || null;
+                    if (data && remoteTime < shareSnapshotTime) return;
+                    if (data) {
+                        state.isSyncingFromRemote = true;
+                        try {
+                            if (data.title && document.activeElement !== document.getElementById('boardTitleInput')) {
+                                state.boardTitle = data.title;
+                                document.getElementById('boardTitleInput').value = data.title;
+                            }
+                            if (data.elementsJson !== undefined) {
+                                const base = JSON.parse(data.elementsJson || '[]');
+                                state.elements = mergeRemoteElements(base, data.sharedElements);
+                            }
+                            if (data.commentsJson !== undefined) {
+                                state.comments = JSON.parse(data.commentsJson || '[]');
+                                renderCommentsList();
+                            }
+                            lastRemoteUpdatedAt = remoteTime;
+                            shareSnapshotTime = 0;
+                            lastLocalMutationAt = remoteTime;
+                            state.history = [cloneElements(state.elements)]; state.historyIndex = 0;
+                            updateHistoryButtons(); persistLocalBoard(); render();
+                        } finally { state.isSyncingFromRemote = false; }
+                    } else if (isInitial && !isCommenterOnly) {
+                        if (!state.elements.length) loadDefaultStarterBoard();
+                        scheduleCloudSave();
+                    }
+                    updateSyncBadge('Đã đồng bộ', 'emerald');
+                    document.getElementById('firebaseConfigStatus').textContent = 'Đã kết nối';
                 } catch (e) {
                     console.error('RTDB fetch error:', e);
-                    updateSyncBadge('⚠️ Lỗi quyền RTDB', 'amber');
-                    document.getElementById('firebaseConfigStatus').textContent = '⚠️ Kiểm tra Rules đọc/ghi trên Firebase';
+                    updateSyncBadge('Offline - dữ liệu lưu trên máy', 'amber');
                 }
             };
-
             fetchRemoteRtdb(true);
             rtdbPollTimer = setInterval(() => fetchRemoteRtdb(false), 2500);
         }
-
         async function saveToCustomRtdb() {
-            if (!customRtdbUrl) return;
-            const cleanBase = customRtdbUrl.replace(/\/+$/, '');
-            const endpoint = `${cleanBase}/rooms/${currentRoomId}.json`;
+            if (!customRtdbUrl || cloudSaveRunning) { cloudSaveRequested = true; return; }
+            cloudSaveRunning = true;
+            const generation = roomGeneration;
+            const room = currentRoomId;
+            const endpoint = `${customRtdbUrl.replace(/\/+$/, '')}/rooms/${encodeURIComponent(room)}.json`;
+            cloudSaveRequested = false;
+            const revision = localRevision;
+            const mutationTime = Math.max(Date.now(), lastLocalMutationAt);
             try {
                 const { base, shared } = splitElementsForSync();
-                // Shared users write only their own branch; the original design is never overwritten.
-                const payload = isCommenterOnly
-                    ? {
-                        commentsJson: JSON.stringify(state.comments),
-                        [`sharedElements/${clientId}`]: JSON.stringify(shared[clientId] || []),
-                        updatedAt: Date.now()
-                    }
-                    : {
-                        title: state.boardTitle,
-                        elementsJson: JSON.stringify(base),
-                        sharedElements: Object.fromEntries(Object.entries(shared).map(([key, value]) => [key, JSON.stringify(value)])),
-                        commentsJson: JSON.stringify(state.comments),
-                        updatedAt: Date.now()
-                    };
-
-                const res = await fetch(endpoint, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
+                let res;
+                if (isCommenterOnly) {
+                    // Firebase REST PATCH cannot use a slash inside a JSON property name.
+                    // Write only this guest's branch and comments, never the owner's design.
+                    const guestUrl = `${customRtdbUrl.replace(/\/+$/, '')}/rooms/${encodeURIComponent(room)}/sharedElements/${encodeURIComponent(clientId)}.json`;
+                    res = await fetch(guestUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(JSON.stringify(shared[clientId] || [])) });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    res = await fetch(endpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ commentsJson: JSON.stringify(state.comments), updatedAt: mutationTime }) });
+                } else {
+                    // Do not overwrite other guests' independently saved branches.
+                    res = await fetch(endpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ title: state.boardTitle, elementsJson: JSON.stringify(base),
+                            commentsJson: JSON.stringify(state.comments), updatedAt: mutationTime }) });
+                }
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                if (generation !== roomGeneration) return;
                 remoteEtag = null;
-                lastLocalMutationAt = 0;
-                updateSyncBadge('🟢 Online (Firebase)', 'emerald');
+                lastRemoteUpdatedAt = mutationTime;
+                cloudSaveSucceeded = true;
+                updateSyncBadge('Đã lưu lên mạng', 'emerald');
             } catch (e) {
                 console.error('RTDB save error:', e);
-                updateSyncBadge('⚠️ Lỗi lưu Firebase', 'amber');
+                updateSyncBadge('Chưa lưu online - đã giữ bản trên máy', 'amber');
+            } finally {
+                cloudSaveRunning = false;
+                if (generation === roomGeneration && (cloudSaveRequested || revision !== localRevision)) {
+                    cloudSaveRequested = false;
+                    clearTimeout(saveTimeout);
+                    saveTimeout = setTimeout(saveToCustomRtdb, 450);
+                }
             }
         }
-
         function connectToRoom(roomId) {
             currentRoomId = roomId.toUpperCase();
             document.getElementById('roomCodeDisplay').textContent = currentRoomId;
@@ -1277,42 +1382,26 @@
 
         function scheduleCloudSave() {
             lastLocalMutationAt = Date.now();
-            // Coalesce local persistence and cross-tab updates so typing and dragging stay responsive.
+            localRevision++;
+            persistLocalBoard(); // Synchronous local write: survives immediate refresh.
             clearTimeout(localSaveTimer);
             localSaveTimer = setTimeout(() => {
-                try {
-                    const localPayload = JSON.stringify({
-                    title: state.boardTitle,
-                    elements: state.elements,
-                    comments: state.comments
-                    });
-                    if (localPayload !== lastLocalSignature) {
-                        localStorage.setItem('sketchboard_data_' + currentRoomId, localPayload);
-                        lastLocalSignature = localPayload;
-                    }
-                    if (localChannel) localChannel.postMessage({
-                        type: 'SYNC_STATE',
-                        title: state.boardTitle,
-                        elements: state.elements,
-                        comments: state.comments
-                    });
-                } catch (e) {}
+                if (localChannel) localChannel.postMessage({ type: 'SYNC_STATE',
+                    title: state.boardTitle, elements: state.elements, comments: state.comments });
             }, 120);
-
-            if (customRtdbUrl && !isFirebaseReady) {
-                clearTimeout(saveTimeout);
-                saveTimeout = setTimeout(() => saveToCustomRtdb(), 380);
-                return;
-            }
-
-            if (!isFirebaseReady || !currentUser) return;
-            updateSyncBadge('Đang lưu...', 'indigo');
             clearTimeout(saveTimeout);
-            saveTimeout = setTimeout(() => {
-                saveBoardToCloud();
-            }, 380);
+            if (customRtdbUrl && !isFirebaseReady) {
+                cloudSaveRequested = true;
+                saveTimeout = setTimeout(saveToCustomRtdb, 450);
+            } else if (isFirebaseReady && currentUser) {
+                updateSyncBadge('Đang lưu...', 'indigo');
+                saveTimeout = setTimeout(saveBoardToCloud, 450);
+            } else updateSyncBadge('Đã lưu trên máy', 'amber');
         }
-
+        window.addEventListener('pagehide', () => {
+            if (editingElementId) finishInlineTextEdit();
+            persistLocalBoard();
+        });
         async function saveBoardToCloud() {
             if (!isFirebaseReady || !currentUser || !db) return;
             try {
@@ -1862,12 +1951,12 @@
         function getResponsiveTextLayout(ctx, el, padding, bold = false) {
             const innerW = Math.max(12, Math.abs(el.width) - padding * 2);
             const innerH = Math.max(12, Math.abs(el.height) - padding * 2);
-            const baseSize = el.fontSize || (el.type === 'sticky' ? 22 : 24);
+            const baseSize = el.fontSize || 11;
             const sizeScale = el.type === 'sticky'
-                ? Math.min(Math.abs(el.width) / 200, Math.abs(el.height) / 170)
-                : Math.min(Math.abs(el.width) / 260, Math.max(.7, Math.abs(el.height) / 54));
-            const maxSize = Math.max(10, Math.min(72, baseSize * Math.max(.55, sizeScale)));
-            const minSize = 9;
+                ? Math.min(Math.abs(el.width) / 76, Math.abs(el.height) / 60)
+                : Math.min(Math.abs(el.width) / 105, Math.max(.7, Math.abs(el.height) / 27));
+            const maxSize = Math.max(5, Math.min(32, baseSize * Math.max(.35, sizeScale)));
+            const minSize = 5;
             const family = el.fontFamily || 'Patrick Hand';
             let fontSize = maxSize;
             let lines = [];
@@ -2553,14 +2642,14 @@
                 const newSticky = {
                     id: generateId(),
                     type: 'sticky',
-                    x: worldPos.x - 100,
-                    y: worldPos.y - 100,
-                    width: 200,
-                    height: 200,
+                    x: worldPos.x - 38 / state.camera.zoom,
+                    y: worldPos.y - 30 / state.camera.zoom,
+                    width: 76 / state.camera.zoom,
+                    height: 60 / state.camera.zoom,
                     fillColor: state.subTool.stickyColor,
                     text: '',
                     fontFamily: 'Patrick Hand',
-                    fontSize: 22,
+                    fontSize: 11,
                     tilt: (Math.random() - 0.5) * 0.08,
                     opacity: 1,
                     locked: false,
@@ -2579,9 +2668,9 @@
                     id: generateId(),
                     type: 'text',
                     x: worldPos.x,
-                    y: worldPos.y - 16,
-                    width: 260,
-                    height: 50,
+                    y: worldPos.y - 13.5 / state.camera.zoom,
+                    width: 105 / state.camera.zoom,
+                    height: 27 / state.camera.zoom,
                     text: '',
                     fontFamily: state.subTool.fontFamily,
                     fontSize: state.subTool.fontSize,
@@ -2601,10 +2690,10 @@
                     id: generateId(),
                     type: 'stamp',
                     stampType: state.subTool.stampType,
-                    x: worldPos.x - 45,
-                    y: worldPos.y - 45,
-                    width: 90,
-                    height: 90,
+                    x: worldPos.x - 19 / state.camera.zoom,
+                    y: worldPos.y - 19 / state.camera.zoom,
+                    width: 38 / state.camera.zoom,
+                    height: 38 / state.camera.zoom,
                     strokeColor: state.subTool.strokeColor,
                     fillColor: '#38bdf8',
                     strokeWidth: 3,
@@ -2903,19 +2992,19 @@
 
         function syncInlineEditorStyles(el) {
             const screenPos = worldToScreen(el.x, el.y);
-            const pad = el.type === 'sticky' ? 14 * state.camera.zoom : 4 * state.camera.zoom;
-            const worldPadding = el.type === 'sticky' ? Math.max(8, Math.min(16, Math.min(Math.abs(el.width), Math.abs(el.height)) * .08)) : 4;
+            const pad = (el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(el.width, el.height) * .07)) : 4) * state.camera.zoom;
+            const worldPadding = el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(Math.abs(el.width), Math.abs(el.height)) * .07)) : 4;
             const layout = getResponsiveTextLayout(ctx, el, worldPadding, el.type === 'text');
             const editorW = Math.max(36, (Math.abs(el.width) - worldPadding * 2) * state.camera.zoom);
             const editorH = Math.max(28, (Math.abs(el.height) - worldPadding * 2) * state.camera.zoom);
-            const verticalPad = Math.max(3, ((layout.innerH - layout.lines.length * layout.lineHeight) / 2) * state.camera.zoom);
+            const verticalPad = Math.max(2, ((layout.innerH - layout.lines.length * layout.lineHeight) / 2) * state.camera.zoom);
 
             textEditor.style.left = `${screenPos.x + pad}px`;
             textEditor.style.top = `${screenPos.y + pad}px`;
             textEditor.style.width = `${editorW}px`;
             textEditor.style.height = `${editorH}px`;
             textEditor.style.fontFamily = `"${el.fontFamily || 'Patrick Hand'}", cursive, sans-serif`;
-            textEditor.style.fontSize = `${layout.fontSize * state.camera.zoom}px`;
+            textEditor.style.fontSize = `${Math.max(5, layout.fontSize * state.camera.zoom)}px`;
             textEditor.style.lineHeight = '1.22';
             textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
             textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
@@ -2946,7 +3035,7 @@
                 if (el.type === 'text') {
                     // Auto-adjust bounding box width/height to fit text
                     const lines = (el.text || 'Chữ').split('\n');
-                    el.height = Math.max(40, lines.length * (el.fontSize || 24) * 1.3);
+                    el.height = Math.min(100, Math.max(25, lines.length * (el.fontSize || 11) * 1.25));
                 }
                 if (el.text !== editingOriginalText) pushHistory();
             }
@@ -3302,8 +3391,8 @@
             const sizeSlider = document.getElementById('propSizeSlider');
             if (activeType === 'text' || activeType === 'sticky') {
                 document.getElementById('propSizeLabel').textContent = 'Cỡ chữ';
-                sizeSlider.min = 14;
-                sizeSlider.max = 64;
+                sizeSlider.min = 6;
+                sizeSlider.max = 32;
                 const val = target ? (target.fontSize || 24) : state.subTool.fontSize;
                 sizeSlider.value = val;
                 document.getElementById('propSizeValue').textContent = `${val}px`;
@@ -3695,10 +3784,10 @@
 
         // Share Modal & Room Controls
         const shareModal = document.getElementById('shareModal');
-        document.getElementById('openShareModalBtn').addEventListener('click', () => {
+        document.getElementById('openShareModalBtn').addEventListener('click', async () => {
             document.getElementById('userNameInput').value = userDisplayName;
-            document.getElementById('shareLinkInput').value = window.location.href;
             shareModal.classList.remove('hidden');
+            await prepareShareLinks();
         });
         document.getElementById('closeShareModalBtn').addEventListener('click', () => {
             shareModal.classList.add('hidden');
@@ -3718,11 +3807,13 @@
             copyTextFallback(currentRoomId, `Đã sao chép mã phòng: ${currentRoomId}`);
         });
 
-        document.getElementById('copyCommentLinkBtn').addEventListener('click', () => {
+        document.getElementById('copyCommentLinkBtn').addEventListener('click', async () => {
+            await prepareShareLinks();
             copyTextFallback(document.getElementById('commentShareLinkInput').value, 'Đã sao chép Link Thảo luận & Comment (Khóa bản gốc)!');
         });
 
-        document.getElementById('copyShareLinkBtn').addEventListener('click', () => {
+        document.getElementById('copyShareLinkBtn').addEventListener('click', async () => {
+            await prepareShareLinks();
             copyTextFallback(document.getElementById('shareLinkInput').value, 'Đã sao chép Link Đồng thiết kế!');
         });
 
@@ -3758,6 +3849,8 @@
                 state.elements = [];
                 state.comments = [];
                 state.selectedIds = [];
+                localStorage.setItem('sketchboard_last_room', targetRoom);
+                const u = new URL(location.href); u.searchParams.set('room', targetRoom); history.replaceState(null, '', u);
                 connectToRoom(targetRoom);
                 showToast(`Đã tham gia phòng: ${targetRoom}`);
             } else {
@@ -4048,7 +4141,8 @@
         window.onload = () => {
             lucide.createIcons();
             resizeCanvas();
-            initFirebase();
+            restoreLocalBoard();
+            restoreShareSnapshot().then(() => initFirebase());
         };
     </script>
 </body>
