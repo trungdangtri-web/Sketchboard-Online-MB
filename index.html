@@ -68,143 +68,9 @@
             line-height: 1.3;
             transform-origin: top left;
         }
-
-        /* Shared collaborator UI: compact, focused and free of owner/admin noise. */
-        body.shared-collaborator-ui #topAppHeader {
-            top: 10px;
-            left: 12px;
-            right: 12px;
-            flex-wrap: nowrap;
-            align-items: flex-start;
-            gap: 8px;
-        }
-        body.shared-collaborator-ui #brandBoardPanel,
-        body.shared-collaborator-ui #topQuickControls,
-        body.shared-collaborator-ui #collaborationPanel {
-            min-height: 44px;
-            border-radius: 14px;
-            padding: 6px;
-            box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10);
-        }
-        body.shared-collaborator-ui #brandBoardPanel {
-            gap: 7px;
-            padding-right: 8px;
-            flex: 0 1 auto;
-            min-width: 0;
-        }
-        body.shared-collaborator-ui #brandLogo {
-            width: 32px;
-            height: 32px;
-            border-radius: 10px;
-            flex: 0 0 auto;
-        }
-        body.shared-collaborator-ui #boardMetaBlock {
-            min-width: 0;
-        }
-        body.shared-collaborator-ui #boardTitleInput {
-            width: clamp(150px, 24vw, 280px);
-            font-size: 13px;
-            line-height: 1.25rem;
-            border-bottom-color: transparent;
-        }
-        body.shared-collaborator-ui #syncStatusBadge,
-        body.shared-collaborator-ui #roleModeBadge,
-        body.shared-collaborator-ui #roomMetaRow,
-        body.shared-collaborator-ui #brandPanelDivider,
-        body.shared-collaborator-ui #openTemplatesBtn,
-        body.shared-collaborator-ui .shared-admin-control,
-        body.shared-collaborator-ui #openShareModalBtn,
-        body.shared-collaborator-ui #toggleGridBtn,
-        body.shared-collaborator-ui #toggleThemeBtn,
-        body.shared-collaborator-ui #topQuickControls .quick-control-divider,
-        body.shared-collaborator-ui #viewerNoticeBanner,
-        body.shared-collaborator-ui #bottomHelperHint {
+        /* Role-specific visibility without disturbing responsive Tailwind classes. */
+        body.shared-role .shared-hide {
             display: none !important;
-        }
-        body.shared-collaborator-ui #topQuickControls {
-            display: flex !important;
-            flex: 0 0 auto;
-            margin-left: auto;
-        }
-        body.shared-collaborator-ui #topQuickControls .quick-control-divider {
-            margin-left: 2px;
-            margin-right: 2px;
-        }
-        body.shared-collaborator-ui #toggleGridBtn {
-            padding: 8px;
-        }
-        body.shared-collaborator-ui #toggleGridBtn #gridTypeLabel,
-        body.shared-collaborator-ui #fileMenuBtn .control-label {
-            display: none !important;
-        }
-        body.shared-collaborator-ui #fileMenuBtn,
-        body.shared-collaborator-ui #undoBtn,
-        body.shared-collaborator-ui #redoBtn,
-        body.shared-collaborator-ui #toggleThemeBtn {
-            padding: 8px;
-        }
-        body.shared-collaborator-ui #fileMenuDropdown {
-            left: auto;
-            right: 0;
-            width: 220px;
-        }
-        body.shared-collaborator-ui #collaborationPanel {
-            flex: 0 0 auto;
-            gap: 6px;
-        }
-        body.shared-collaborator-ui #toggleDiscussionBtn {
-            min-height: 32px;
-            padding: 7px 10px;
-            border-radius: 10px;
-        }
-        body.shared-collaborator-ui #propertiesPanel {
-            top: 66px;
-            max-height: calc(100vh - 126px);
-        }
-        body.shared-collaborator-ui #discussionDrawer {
-            top: 66px;
-        }
-
-        @media (max-width: 760px) {
-            body.shared-collaborator-ui #topAppHeader {
-                left: 8px;
-                right: 8px;
-                top: 8px;
-            }
-            body.shared-collaborator-ui #brandLogo,
-            body.shared-collaborator-ui #activeUsersList,
-            body.shared-collaborator-ui #topQuickControls .quick-control-divider,
-            body.shared-collaborator-ui #toggleGridBtn,
-            body.shared-collaborator-ui #toggleThemeBtn {
-                display: none !important;
-            }
-            body.shared-collaborator-ui #brandBoardPanel {
-                flex: 1 1 auto;
-                overflow: visible;
-            }
-            body.shared-collaborator-ui #boardMetaBlock,
-            body.shared-collaborator-ui #boardTitleInput {
-                width: 100%;
-            }
-            body.shared-collaborator-ui #topQuickControls {
-                margin-left: 0;
-            }
-            body.shared-collaborator-ui #collaborationPanel {
-                padding: 6px;
-            }
-            body.shared-collaborator-ui #toggleDiscussionBtn span:not(#commentCountBadge) {
-                display: none !important;
-            }
-        }
-
-        @media (max-width: 480px) {
-            body.shared-collaborator-ui #redoBtn,
-            body.shared-collaborator-ui #fileMenuBtn {
-                display: none;
-            }
-            body.shared-collaborator-ui #boardTitleInput {
-                max-width: 145px;
-            }
         }
     </style>
 </head>
@@ -217,13 +83,13 @@
     <textarea id="inlineTextEditor" class="hidden" placeholder="Nhập nội dung..."></textarea>
 
     <!-- Top Navigation & Collaboration Bar -->
-    <header id="topAppHeader" class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <!-- Left: Brand & Board Title + Menu -->
-        <div id="brandBoardPanel" class="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl px-3 py-2 pointer-events-auto">
-            <div id="brandLogo" class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white font-bold shadow-sm">
+        <div class="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl px-3 py-2 pointer-events-auto">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-white font-bold shadow-sm">
                 <i data-lucide="pen-tool" class="w-5 h-5"></i>
             </div>
-            <div id="boardMetaBlock" class="flex flex-col">
+            <div class="flex flex-col">
                 <div class="flex items-center gap-1.5">
                     <input id="boardTitleInput" type="text" value="Sơ đồ Thảo luận Dự án" 
                         class="font-semibold text-sm bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none w-36 sm:w-48 truncate text-slate-800 dark:text-slate-100"
@@ -237,16 +103,16 @@
                         <span id="roleModeText">Chủ phòng (Thiết kế)</span>
                     </span>
                 </div>
-                <div id="roomMetaRow" class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <div id="roomMetaRow" class="shared-hide flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                     <span>Phòng: <strong id="roomCodeDisplay" class="font-mono text-indigo-600 dark:text-indigo-400">...</strong></span>
                     <button id="copyRoomBtn" class="hover:text-indigo-600 underline cursor-pointer">Sao chép mã</button>
                 </div>
             </div>
 
-            <div id="brandPanelDivider" class="h-6 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1 hidden sm:block"></div>
+            <div class="shared-hide h-6 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1 hidden sm:block"></div>
 
             <!-- Templates & File Actions -->
-            <div class="flex items-center gap-1">
+            <div id="ownerActions" class="shared-hide flex items-center gap-1">
                 <button id="openTemplatesBtn" class="designer-only-control flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 transition cursor-pointer" title="Mẫu sơ đồ có sẵn">
                     <i data-lucide="layout-template" class="w-4 h-4"></i>
                     <span class="hidden md:inline">Mẫu sơ đồ</span>
@@ -254,7 +120,7 @@
                 <div class="relative">
                     <button id="fileMenuBtn" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer" title="Lưu & Xuất file">
                         <i data-lucide="folder-down" class="w-4 h-4"></i>
-                        <span class="control-label hidden md:inline">Lưu / Xuất</span>
+                        <span class="hidden md:inline">Lưu / Xuất</span>
                     </button>
                     <!-- Dropdown Menu -->
                     <div id="fileMenuDropdown" class="hidden absolute left-0 mt-2 w-56 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl py-1.5 z-50">
@@ -264,11 +130,11 @@
                         <button id="saveJsonBtn" class="w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 text-slate-700 dark:text-slate-200">
                             <i data-lucide="download" class="w-4 h-4 text-emerald-500"></i> Tải về file dự án (.json)
                         </button>
-                        <button id="loadJsonBtn" class="designer-only-control shared-admin-control w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 text-slate-700 dark:text-slate-200">
+                        <button id="loadJsonBtn" class="designer-only-control w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 text-slate-700 dark:text-slate-200">
                             <i data-lucide="upload" class="w-4 h-4 text-amber-500"></i> Mở file dự án (.json)
                         </button>
-                        <div class="designer-only-control shared-admin-control my-1 border-t border-slate-100 dark:border-slate-700"></div>
-                        <button id="clearBoardBtn" class="designer-only-control shared-admin-control w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-rose-50 dark:hover:bg-rose-900/30 flex items-center gap-2.5 text-rose-600">
+                        <div class="designer-only-control my-1 border-t border-slate-100 dark:border-slate-700"></div>
+                        <button id="clearBoardBtn" class="designer-only-control w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-rose-50 dark:hover:bg-rose-900/30 flex items-center gap-2.5 text-rose-600">
                             <i data-lucide="trash-2" class="w-4 h-4"></i> Xóa toàn bộ bảng trắng
                         </button>
                     </div>
@@ -277,14 +143,14 @@
         </div>
 
         <!-- Center: Undo / Redo & Grid / Theme Quick Controls -->
-        <div id="topQuickControls" class="hidden lg:flex items-center gap-1 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl p-1.5 pointer-events-auto">
+        <div id="ownerQuickControls" class="shared-hide hidden lg:flex items-center gap-1 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl p-1.5 pointer-events-auto">
             <button id="undoBtn" class="designer-only-control p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 transition" title="Hoàn tác (Ctrl+Z)">
                 <i data-lucide="undo-2" class="w-4 h-4"></i>
             </button>
             <button id="redoBtn" class="designer-only-control p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-40 transition" title="Làm lại (Ctrl+Y)">
                 <i data-lucide="redo-2" class="w-4 h-4"></i>
             </button>
-            <div class="designer-only-control quick-control-divider h-5 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1"></div>
+            <div class="designer-only-control h-5 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1"></div>
             <button id="toggleGridBtn" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition" title="Đổi kiểu nền lưới">
                 <i data-lucide="grid" class="w-4 h-4 text-indigo-500"></i>
                 <span id="gridTypeLabel">Lưới chấm</span>
@@ -295,7 +161,7 @@
         </div>
 
         <!-- Right: Online Users, Discussion Drawer Toggle & Share Button -->
-        <div id="collaborationPanel" class="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl px-3 py-2 pointer-events-auto">
+        <div id="ownerCollabControls" class="shared-hide flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl px-3 py-2 pointer-events-auto">
             <!-- Active Collaborators Avatars -->
             <div id="activeUsersList" class="flex -space-x-2 overflow-hidden items-center pr-1" title="Thành viên đang trực tuyến">
                 <!-- Populated dynamically -->
@@ -305,22 +171,22 @@
                 <span class="hidden sm:inline">Thảo luận</span>
                 <span id="commentCountBadge" class="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[10px] font-bold">0</span>
             </button>
-            <button id="openShareModalBtn" class="shared-admin-control flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/30 transition cursor-pointer">
+            <button id="openShareModalBtn" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/30 transition cursor-pointer">
                 <i data-lucide="share-2" class="w-4 h-4"></i>
                 <span>Chia sẻ Online</span>
             </button>
         </div>
     </header>
 
-    <!-- Shared collaborator protection banner (Shown automatically with ?role=comment) -->
+    <!-- Shared add-only banner (shown for ?role=shared; legacy ?role=comment is also supported) -->
     <div id="viewerNoticeBanner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 bg-amber-500/95 text-white text-xs font-medium px-4 py-1.5 rounded-full shadow-lg flex items-center gap-2 pointer-events-auto">
         <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
-        <span>Bạn có đầy đủ công cụ cộng tác. Riêng <strong>thiết kế của chủ phòng</strong> không thể di chuyển, đổi kích thước hoặc xóa.</span>
+        <span>Thiết kế gốc đã được <strong>khóa bảo vệ</strong>. Bạn chỉ có thể thêm và chỉnh sửa <strong>Sticker/Icon của mình</strong>.</span>
     </div>
 
     <!-- Left Floating Toolbar (Main Creative & Comment Tools) -->
     <aside class="fixed left-3 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-1.5 bg-white/95 dark:bg-slate-800/95 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-xl rounded-2xl p-1.5 pointer-events-auto">
-        <button data-tool="select" class="designer-only-tool tool-btn active flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white shadow-sm transition relative group" title="Chọn & Di chuyển (V)">
+        <button data-tool="select" class="shared-tool designer-only-tool tool-btn active flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white shadow-sm transition relative group" title="Chọn & Di chuyển (V)">
             <i data-lucide="mouse-pointer-2" class="w-5 h-5"></i>
             <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Chọn & Sửa (V)</span>
         </button>
@@ -330,8 +196,8 @@
             <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Kéo xem bảng (H)</span>
         </button>
 
-        <!-- Pin Comment Tool (Available to BOTH Designer and Shared Commenters!) -->
-        <button data-tool="comment" class="tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-900/30 text-amber-600 dark:text-amber-400 transition relative group" title="Ghim Comment thảo luận lên vị trí bất kỳ (C)">
+        <!-- Pin Comment Tool (available in the full owner/editor workspace) -->
+        <button data-tool="comment" class="shared-hide tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-900/30 text-amber-600 dark:text-amber-400 transition relative group" title="Ghim Comment thảo luận lên vị trí bất kỳ (C)">
             <i data-lucide="message-square-plus" class="w-5 h-5"></i>
             <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Ghim Comment (C)</span>
         </button>
@@ -353,7 +219,7 @@
             <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Hình khối (R)</span>
         </button>
 
-        <button data-tool="sticky" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Sticker Ghi chú nhiều màu sắc (S)">
+        <button data-tool="sticky" class="shared-tool designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Sticker Ghi chú nhiều màu sắc (S)">
             <i data-lucide="sticky-note" class="w-5 h-5 text-amber-500"></i>
             <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Sticker Ghi chú (S)</span>
         </button>
@@ -363,7 +229,7 @@
             <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Chữ viết (T)</span>
         </button>
 
-        <button id="openStampPickerBtn" class="designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Kho Sticker & Biểu tượng Sketchnote">
+        <button id="openStampPickerBtn" class="shared-tool designer-only-tool tool-btn flex items-center justify-center w-10 h-10 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition relative group" title="Kho Sticker & Biểu tượng Sketchnote">
             <i data-lucide="smile-plus" class="w-5 h-5 text-pink-500"></i>
             <span class="tooltip hidden md:group-hover:block absolute left-12 bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">Sticker Biểu tượng</span>
         </button>
@@ -390,7 +256,7 @@
     <aside id="propertiesPanel" class="hidden fixed right-3 top-20 z-30 w-64 bg-white/95 dark:bg-slate-800/95 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-2xl rounded-2xl p-4 pointer-events-auto max-h-[calc(100vh-140px)] overflow-y-auto">
         <div class="flex items-center justify-between pb-2.5 mb-3 border-b border-slate-100 dark:border-slate-700">
             <span id="propPanelTitle" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Thuộc tính</span>
-            <button id="lockElementBtn" class="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200" title="Khóa / Mở khóa vị trí phần tử">
+            <button id="lockElementBtn" class="owner-only-property flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200" title="Khóa / Mở khóa vị trí phần tử">
                 <i data-lucide="unlock" id="lockIcon" class="w-3.5 h-3.5"></i>
                 <span id="lockBtnText">Khóa</span>
             </button>
@@ -455,7 +321,7 @@
             </div>
 
             <!-- Opacity Slider -->
-            <div id="propOpacitySection">
+            <div id="propOpacitySection" class="owner-only-property">
                 <div class="flex justify-between text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                     <span>Độ mờ (Opacity)</span>
                     <span id="propOpacityValue">100%</span>
@@ -467,13 +333,13 @@
             <div class="pt-2 border-t border-slate-100 dark:border-slate-700 space-y-2">
                 <label class="block text-xs font-medium text-slate-600 dark:text-slate-300">Sắp xếp lớp & Thao tác</label>
                 <div class="grid grid-cols-2 gap-1.5">
-                    <button id="bringFrontBtn" class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
+                    <button id="bringFrontBtn" class="owner-only-property flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
                         <i data-lucide="bring-to-front" class="w-3.5 h-3.5"></i> Lên trên cùng
                     </button>
-                    <button id="sendBackBtn" class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
+                    <button id="sendBackBtn" class="owner-only-property flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
                         <i data-lucide="send-to-back" class="w-3.5 h-3.5"></i> Xuống dưới cùng
                     </button>
-                    <button id="duplicateBtn" class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
+                    <button id="duplicateBtn" class="owner-only-property flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-xs font-medium transition">
                         <i data-lucide="copy" class="w-3.5 h-3.5"></i> Nhân bản
                     </button>
                     <button id="deleteSelectedBtn" class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:hover:bg-rose-900/50 text-xs font-medium transition">
@@ -590,16 +456,16 @@
                 </div>
             </div>
 
-            <!-- Option 1: Full collaboration link with protected owner design -->
+            <!-- Option 1: Minimal shared role (protects original design) -->
             <div class="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 space-y-2">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                         <i data-lucide="message-square-lock" class="w-4 h-4 text-amber-600"></i>
-                        1. Link Cộng tác (Bảo vệ thiết kế gốc)
+                        1. Link Chia sẻ tối giản (Chỉ thêm mới)
                     </span>
                     <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900">Khuyên dùng</span>
                 </div>
-                <p class="text-[11px] text-slate-600 dark:text-slate-300">Người nhận được dùng đầy đủ công cụ. Riêng các phần tử do chủ phòng tạo <strong>không thể di chuyển, đổi kích thước hoặc xóa</strong>; các thao tác khác vẫn hoạt động.</p>
+                <p class="text-[11px] text-slate-600 dark:text-slate-300">Người nhận chỉ thấy các công cụ Sticker, Icon và điều hướng. Họ có thể sửa/xóa phần tử do chính mình tạo nhưng <strong>không thể di chuyển, đổi cỡ hoặc xóa thiết kế gốc</strong>.</p>
                 <div class="flex gap-2">
                     <input id="commentShareLinkInput" type="text" readonly class="flex-1 px-3 py-1.5 rounded-xl border border-amber-200 dark:border-amber-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300 focus:outline-none">
                     <button id="copyCommentLinkBtn" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition">
@@ -716,7 +582,7 @@
         let customRtdbUrl = localStorage.getItem('sketchboard_rtdb_url') || DEFAULT_FIREBASE_URL;
         let rtdbPollTimer = null;
 
-        // Parse URL Query Params & Hash for Room ID and Role ('edit' vs 'comment')
+        // Parse URL Query Params & Hash for Room ID and Role ('edit' vs 'shared'; legacy 'comment' is accepted)
         function getUrlParams() {
             const params = new URLSearchParams(window.location.search);
             const hashRaw = window.location.hash.replace('#', '').trim();
@@ -737,16 +603,27 @@
             }
             return {
                 roomId: room.toUpperCase(),
-                role: role === 'comment' ? 'comment' : 'edit'
+                role: (role === 'shared' || role === 'comment') ? 'shared' : 'edit'
             };
         }
 
         const initialParams = getUrlParams();
         let currentRoomId = initialParams.roomId;
-        let currentUserRole = initialParams.role; // 'edit' (Owner/Designer) or 'comment' (Viewer/Commenter)
-        let isCommenterOnly = currentUserRole === 'comment';
+        let currentUserRole = initialParams.role; // 'edit' = Owner/Designer; 'shared' = add-only participant
+        let isSharedRole = currentUserRole === 'shared';
+        const participantId = (() => {
+            const key = 'sketchboard_participant_id';
+            let id = localStorage.getItem(key);
+            if (!id) {
+                id = 'participant_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 9);
+                localStorage.setItem(key, id);
+            }
+            return id;
+        })();
+        let sharedRemoteInitialized = false;
+        let latestRemoteElements = [];
 
-        let userDisplayName = (isCommenterOnly ? 'Khách #' : 'Thiết kế #') + Math.floor(100 + Math.random() * 899);
+        let userDisplayName = (isSharedRole ? 'Thành viên #' : 'Thiết kế #') + Math.floor(100 + Math.random() * 899);
         const userColorPalette = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899'];
         const myUserColor = userColorPalette[Math.floor(Math.random() * userColorPalette.length)];
 
@@ -759,7 +636,7 @@
         let dpr = window.devicePixelRatio || 1;
 
         const state = {
-            elements: [], // Array of base design objects (Protected in 'comment' mode!)
+            elements: [], // Base design plus participant-created elements
             comments: [], // Array of pinned comment threads & discussion items: { id, number, x, y, author, color, text, createdAt, resolved, replies: [] }
             activeCommentId: null, // Currently selected comment pin
             replyingToCommentId: null,
@@ -870,80 +747,46 @@
             return JSON.parse(JSON.stringify(els));
         }
 
-        // Elements created by the room owner form the protected base design for shared collaborators.
-        // Shared collaborators may still select, style, edit text, duplicate, reorder and lock them;
-        // only movement, resizing and deletion are blocked.
-        let initialDesignCaptured = false;
-        const protectedOwnerElements = new Map();
-
-        function assignMissingElementOrigins() {
-            state.elements.forEach(el => {
-                if (!el._createdByRole) {
-                    el._createdByRole = (isCommenterOnly && initialDesignCaptured) ? 'shared' : 'owner';
-                    el._createdBy = currentUser?.uid || userDisplayName;
-                }
-            });
+        function isOwnSharedElement(el) {
+            return !!el && el.createdRole === 'shared' && el.createdBy === participantId;
         }
 
-        function refreshProtectedOwnerDesignFromRemote() {
-            if (!isCommenterOnly) return;
-            protectedOwnerElements.clear();
-            state.elements.forEach((el, index) => {
-                // Backward compatibility: elements saved by older versions belong to the owner design.
-                if (!el._createdByRole) el._createdByRole = 'owner';
-                if (el._createdByRole === 'owner') {
-                    protectedOwnerElements.set(el.id, { snapshot: cloneElements([el])[0], index });
-                }
-            });
-            initialDesignCaptured = true;
+        function canEditElement(el) {
+            return !isSharedRole || isOwnSharedElement(el);
         }
 
-        function captureInitialDesignProtection() {
-            if (!isCommenterOnly || initialDesignCaptured) return;
-            refreshProtectedOwnerDesignFromRemote();
-            state.history = [cloneElements(state.elements)];
-            state.historyIndex = 0;
-            updateHistoryButtons();
+        function markElementOwnership(el) {
+            if (isSharedRole) {
+                el.createdRole = 'shared';
+                el.createdBy = participantId;
+                el.createdByName = userDisplayName;
+            } else if (!el.createdRole) {
+                el.createdRole = 'owner';
+            }
+            return el;
         }
 
-        function isProtectedOwnerElement(elOrId) {
-            if (!isCommenterOnly) return false;
-            const id = typeof elOrId === 'string' ? elOrId : elOrId?.id;
-            return !!id && protectedOwnerElements.has(id);
+        function mergeRemoteForCurrentRole(remoteElements) {
+            const remote = Array.isArray(remoteElements) ? cloneElements(remoteElements) : [];
+            latestRemoteElements = cloneElements(remote);
+            if (!isSharedRole) {
+                sharedRemoteInitialized = true;
+                return remote;
+            }
+            const myLocal = state.elements.filter(isOwnSharedElement);
+            if (!sharedRemoteInitialized) {
+                sharedRemoteInitialized = true;
+                return myLocal.length
+                    ? remote.filter(el => !isOwnSharedElement(el)).concat(cloneElements(myLocal))
+                    : remote;
+            }
+            return remote.filter(el => !isOwnSharedElement(el)).concat(cloneElements(myLocal));
         }
 
-        function enforceProtectedOwnerGeometry() {
-            if (!isCommenterOnly || !initialDesignCaptured) return 0;
-            let restored = 0;
-            const geometryKeys = ['x', 'y', 'width', 'height', 'points'];
-
-            protectedOwnerElements.forEach(({ snapshot, index }, id) => {
-                let current = state.elements.find(el => el.id === id);
-                if (!current) {
-                    const insertAt = Math.min(index, state.elements.length);
-                    state.elements.splice(insertAt, 0, cloneElements([snapshot])[0]);
-                    restored++;
-                    return;
-                }
-                geometryKeys.forEach(key => {
-                    const originalValue = snapshot[key];
-                    const currentValue = current[key];
-                    if (JSON.stringify(currentValue) !== JSON.stringify(originalValue)) {
-                        if (originalValue === undefined) delete current[key];
-                        else current[key] = JSON.parse(JSON.stringify(originalValue));
-                        restored++;
-                    }
-                });
-            });
-            return restored;
-        }
-
-        function canTransformElement(el) {
-            return !!el && !el.locked && !isProtectedOwnerElement(el);
-        }
-
-        function canDeleteElement(el) {
-            return !!el && !el.locked && !isProtectedOwnerElement(el);
+        function buildSharedSafeMerge(remoteElements) {
+            const remote = Array.isArray(remoteElements) ? remoteElements : [];
+            const myLocal = state.elements.filter(isOwnSharedElement);
+            return remote.filter(el => !isOwnSharedElement(el)).concat(cloneElements(myLocal));
         }
 
         // ==========================================
@@ -951,8 +794,10 @@
         // ==========================================
         function pushHistory() {
             if (state.isSyncingFromRemote) return;
-            assignMissingElementOrigins();
-            enforceProtectedOwnerGeometry();
+            if (isSharedRole) {
+                scheduleCloudSave();
+                return;
+            }
             const snapshot = cloneElements(state.elements);
             state.history = state.history.slice(0, state.historyIndex + 1);
             state.history.push(snapshot);
@@ -963,10 +808,10 @@
         }
 
         function undo() {
+            if (isSharedRole) return;
             if (state.historyIndex > 0) {
                 state.historyIndex--;
                 state.elements = cloneElements(state.history[state.historyIndex]);
-                enforceProtectedOwnerGeometry();
                 state.selectedIds = [];
                 updatePropertiesPanel();
                 updateHistoryButtons();
@@ -977,10 +822,10 @@
         }
 
         function redo() {
+            if (isSharedRole) return;
             if (state.historyIndex < state.history.length - 1) {
                 state.historyIndex++;
                 state.elements = cloneElements(state.history[state.historyIndex]);
-                enforceProtectedOwnerGeometry();
                 state.selectedIds = [];
                 updatePropertiesPanel();
                 updateHistoryButtons();
@@ -999,39 +844,35 @@
             document.getElementById('mobileRedoBtn').disabled = !canRedo;
         }
 
-        // Apply Role UI Restrictions (Lock Base Design for Commenters!)
+        // Apply role-based UI: owner keeps the complete app; shared users get a minimal add-only workspace.
         function applyRolePermissionsUI() {
-            isCommenterOnly = currentUserRole === 'comment';
-            document.getElementById('appBody').classList.toggle('shared-collaborator-ui', isCommenterOnly);
+            isSharedRole = currentUserRole === 'shared';
             const roleBadge = document.getElementById('roleModeBadge');
-            const roleText = document.getElementById('roleModeText');
             const titleInput = document.getElementById('boardTitleInput');
             const viewerBanner = document.getElementById('viewerNoticeBanner');
             const bottomHint = document.getElementById('bottomHelperHint');
 
-            if (isCommenterOnly) {
+            document.body.classList.toggle('shared-role', isSharedRole);
+            document.querySelectorAll('.designer-only-tool, .designer-only-control, .owner-only-property').forEach(el => {
+                el.classList.toggle('hidden', isSharedRole);
+            });
+
+            if (isSharedRole) {
                 roleBadge.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200';
-                roleBadge.innerHTML = `<i data-lucide="shield-check" class="w-3 h-3"></i><span>Cộng tác viên (Bảo vệ bản gốc)</span>`;
-                titleInput.readOnly = false;
-                titleInput.title = 'Đổi tên bảng';
-                viewerBanner.classList.add('hidden');
-
-                // Shared collaborators keep every creative/collaboration tool; CSS hides only owner/admin chrome.
-                document.querySelectorAll('.designer-only-tool, .designer-only-control').forEach(el => {
-                    el.classList.remove('hidden');
-                });
-
+                roleBadge.innerHTML = `<i data-lucide="shield-check" class="w-3 h-3"></i><span>Được chia sẻ · Chỉ thêm mới</span>`;
+                titleInput.readOnly = true;
+                titleInput.title = 'Chỉ chủ sở hữu/người chỉnh sửa mới có thể đổi tên bảng';
+                viewerBanner.classList.remove('hidden');
+                document.querySelectorAll('.shared-tool').forEach(el => el.classList.remove('hidden'));
+                document.getElementById('discussionDrawer').classList.add('hidden');
                 setTool('select');
-                bottomHint.innerHTML = `<span>💡 Mẹo: Nhấn đúp để sửa chữ • Dùng công cụ Ghim để góp ý đúng vị trí</span>`;
+                bottomHint.innerHTML = `<span>Chọn <strong>Sticker</strong> hoặc <strong>Icon</strong> để thêm • Bạn chỉ sửa/xóa được nội dung do mình tạo</span>`;
             } else {
                 roleBadge.className = 'inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300';
-                roleBadge.innerHTML = `<i data-lucide="shield-check" class="w-3 h-3"></i><span>Chủ phòng (Thiết kế)</span>`;
+                roleBadge.innerHTML = `<i data-lucide="shield-check" class="w-3 h-3"></i><span>Chủ sở hữu / Người chỉnh sửa</span>`;
                 titleInput.readOnly = false;
                 viewerBanner.classList.add('hidden');
-
-                document.querySelectorAll('.designer-only-tool, .designer-only-control').forEach(el => {
-                    el.classList.remove('hidden');
-                });
+                bottomHint.innerHTML = `<span>💡 Mẹo: Kéo thả hoặc nhấn <kbd class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-700 rounded font-mono">Ctrl+V</kbd> để dán ảnh • Nhấp đúp vào chữ/sticker để sửa</span>`;
             }
             lucide.createIcons();
         }
@@ -1052,15 +893,21 @@
                 localChannel.onmessage = (ev) => {
                     if (ev.data?.type === 'SYNC_STATE') {
                         state.isSyncingFromRemote = true;
-                        if (ev.data.elements) {
-                            state.elements = ev.data.elements;
-                            if (isCommenterOnly) refreshProtectedOwnerDesignFromRemote();
+                        if (Array.isArray(ev.data.elements)) {
+                            if (ev.data.sourceRole === 'shared' && ev.data.participantId) {
+                                const incomingOwn = ev.data.elements.filter(el => el.createdBy === ev.data.participantId);
+                                state.elements = state.elements
+                                    .filter(el => el.createdBy !== ev.data.participantId)
+                                    .concat(cloneElements(incomingOwn));
+                            } else {
+                                state.elements = mergeRemoteForCurrentRole(ev.data.elements);
+                            }
                         }
-                        if (ev.data.comments) {
+                        if (ev.data.comments && ev.data.sourceRole !== 'shared') {
                             state.comments = ev.data.comments;
                             renderCommentsList();
                         }
-                        if (ev.data.title) {
+                        if (ev.data.title && ev.data.sourceRole !== 'shared') {
                             state.boardTitle = ev.data.title;
                             document.getElementById('boardTitleInput').value = ev.data.title;
                         }
@@ -1116,14 +963,12 @@
                         state.boardTitle = parsed.title;
                         document.getElementById('boardTitleInput').value = parsed.title;
                     }
-                    if (isCommenterOnly) captureInitialDesignProtection();
                     renderCommentsList();
                     render();
                     return;
                 } catch (e) {}
             }
-            loadDefaultStarterBoard();
-            if (isCommenterOnly) captureInitialDesignProtection();
+            if (!isSharedRole) loadDefaultStarterBoard();
         }
 
         function updateSyncBadge(text, color = 'emerald') {
@@ -1145,7 +990,7 @@
                 ? `&rtdb=${encodeURIComponent(customRtdbUrl)}`
                 : '';
             return {
-                commentUrl: `${baseUrl}?room=${roomId}&role=comment${rtdbParam}`,
+                commentUrl: `${baseUrl}?room=${roomId}&role=shared${rtdbParam}`,
                 editUrl: `${baseUrl}?room=${roomId}&role=edit${rtdbParam}`
             };
         }
@@ -1159,6 +1004,8 @@
 
         function connectToCustomRtdb(roomId) {
             currentRoomId = roomId.toUpperCase();
+            sharedRemoteInitialized = false;
+            latestRemoteElements = [];
             document.getElementById('roomCodeDisplay').textContent = currentRoomId;
             document.getElementById('modalRoomCode').textContent = currentRoomId;
             const urls = buildShareUrls(currentRoomId);
@@ -1186,8 +1033,8 @@
                             document.getElementById('boardTitleInput').value = data.title;
                         }
                         if (data.elementsJson) {
-                            state.elements = JSON.parse(data.elementsJson);
-                            if (isCommenterOnly) refreshProtectedOwnerDesignFromRemote();
+                            const parsedElements = JSON.parse(data.elementsJson);
+                            state.elements = mergeRemoteForCurrentRole(parsedElements);
                             if (isInitial) {
                                 state.history = [cloneElements(state.elements)];
                                 state.historyIndex = 0;
@@ -1198,10 +1045,9 @@
                             state.comments = JSON.parse(data.commentsJson);
                             renderCommentsList();
                         }
-                        if (isInitial && isCommenterOnly) captureInitialDesignProtection();
                         render();
                         state.isSyncingFromRemote = false;
-                    } else if (isInitial && !isCommenterOnly) {
+                    } else if (isInitial && !isSharedRole) {
                         loadDefaultStarterBoard();
                         saveToCustomRtdb();
                     }
@@ -1221,14 +1067,30 @@
             const cleanBase = customRtdbUrl.replace(/\/+$/, '');
             const endpoint = `${cleanBase}/rooms/${currentRoomId}.json`;
             try {
-                assignMissingElementOrigins();
-                enforceProtectedOwnerGeometry();
-                const payload = {
-                    title: state.boardTitle,
-                    elementsJson: JSON.stringify(state.elements),
-                    commentsJson: JSON.stringify(state.comments),
-                    updatedAt: Date.now()
-                };
+                let elementsToSave = state.elements;
+                if (isSharedRole) {
+                    const latestRes = await fetch(endpoint);
+                    const latestData = latestRes.ok ? await latestRes.json() : null;
+                    let remoteElements = latestRemoteElements;
+                    if (latestData?.elementsJson) {
+                        try { remoteElements = JSON.parse(latestData.elementsJson); } catch (e) {}
+                    }
+                    elementsToSave = buildSharedSafeMerge(remoteElements);
+                    state.elements = cloneElements(elementsToSave);
+                    latestRemoteElements = cloneElements(elementsToSave);
+                }
+
+                const payload = isSharedRole
+                    ? {
+                        elementsJson: JSON.stringify(elementsToSave),
+                        updatedAt: Date.now()
+                    }
+                    : {
+                        title: state.boardTitle,
+                        elementsJson: JSON.stringify(elementsToSave),
+                        commentsJson: JSON.stringify(state.comments),
+                        updatedAt: Date.now()
+                    };
 
                 const res = await fetch(endpoint, {
                     method: 'PATCH',
@@ -1236,7 +1098,7 @@
                     body: JSON.stringify(payload)
                 });
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                updateSyncBadge('🟢 Online (Firebase)', 'emerald');
+                updateSyncBadge(isSharedRole ? 'Đã lưu phần thêm mới' : '🟢 Online (Firebase)', 'emerald');
             } catch (e) {
                 console.error('RTDB save error:', e);
                 updateSyncBadge('⚠️ Lỗi lưu Firebase', 'amber');
@@ -1245,6 +1107,8 @@
 
         function connectToRoom(roomId) {
             currentRoomId = roomId.toUpperCase();
+            sharedRemoteInitialized = false;
+            latestRemoteElements = [];
             document.getElementById('roomCodeDisplay').textContent = currentRoomId;
             document.getElementById('modalRoomCode').textContent = currentRoomId;
 
@@ -1280,8 +1144,7 @@
                         if (data.elementsJson) {
                             try {
                                 const parsed = JSON.parse(data.elementsJson);
-                                state.elements = parsed;
-                                if (isCommenterOnly) refreshProtectedOwnerDesignFromRemote();
+                                state.elements = mergeRemoteForCurrentRole(parsed);
                                 if (isFirstSnapshot) {
                                     state.history = [cloneElements(parsed)];
                                     state.historyIndex = 0;
@@ -1299,12 +1162,11 @@
                                 console.error('Parse remote comments failed', e);
                             }
                         }
-                        if (isFirstSnapshot && isCommenterOnly) captureInitialDesignProtection();
                         render();
                         state.isSyncingFromRemote = false;
                     }
                     updateSyncBadge('Đồng bộ Online', 'emerald');
-                } else if (isFirstSnapshot && !isCommenterOnly) {
+                } else if (isFirstSnapshot && !isSharedRole) {
                     loadDefaultStarterBoard();
                     saveBoardToCloud();
                 }
@@ -1339,8 +1201,6 @@
         }
 
         function scheduleCloudSave() {
-            assignMissingElementOrigins();
-            enforceProtectedOwnerGeometry();
             // Save local copy & broadcast to open tabs immediately
             try {
                 localStorage.setItem('sketchboard_data_' + currentRoomId, JSON.stringify({
@@ -1353,7 +1213,9 @@
                         type: 'SYNC_STATE',
                         title: state.boardTitle,
                         elements: state.elements,
-                        comments: state.comments
+                        comments: state.comments,
+                        sourceRole: isSharedRole ? 'shared' : 'edit',
+                        participantId
                     });
                 }
             } catch (e) {}
@@ -1377,8 +1239,20 @@
             try {
                 const boardDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'boards', currentRoomId);
 
-                assignMissingElementOrigins();
-                enforceProtectedOwnerGeometry();
+                // Shared users may only persist their own Sticker/Icon additions; the latest remote base is preserved.
+                if (isSharedRole) {
+                    const mergedElements = buildSharedSafeMerge(latestRemoteElements);
+                    state.elements = cloneElements(mergedElements);
+                    latestRemoteElements = cloneElements(mergedElements);
+                    await setDoc(boardDocRef, {
+                        elementsJson: JSON.stringify(mergedElements),
+                        lastUpdatedBy: currentUser.uid,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                    updateSyncBadge('Đã lưu phần thêm mới', 'emerald');
+                    return;
+                }
+
                 const serialized = JSON.stringify(state.elements);
                 if (serialized.length > 900000) {
                     showToast('Cảnh báo: Dung lượng hình ảnh quá lớn để đồng bộ online.');
@@ -1651,12 +1525,7 @@
             }
 
             if (replaceCurrent) {
-                if (isCommenterOnly && initialDesignCaptured) {
-                    const protectedDesign = state.elements.filter(el => isProtectedOwnerElement(el));
-                    state.elements = [...protectedDesign, ...newElements];
-                } else {
-                    state.elements = newElements;
-                }
+                state.elements = newElements;
             } else {
                 state.elements.push(...newElements);
             }
@@ -1874,20 +1743,70 @@
                     wrapped.push('');
                     return;
                 }
-                const words = line.split(' ');
-                let currentLine = words[0];
-                for (let i = 1; i < words.length; i++) {
-                    const testLine = currentLine + ' ' + words[i];
-                    if (ctx.measureText(testLine).width <= maxWidth) {
-                        currentLine = testLine;
-                    } else {
-                        wrapped.push(currentLine);
-                        currentLine = words[i];
+                const words = line.split(/\s+/).filter(Boolean);
+                let currentLine = '';
+                words.forEach(word => {
+                    // Break very long strings so they can never spill outside a sticker.
+                    const chunks = [];
+                    let chunk = '';
+                    for (const char of word) {
+                        if (chunk && ctx.measureText(chunk + char).width > maxWidth) {
+                            chunks.push(chunk);
+                            chunk = char;
+                        } else {
+                            chunk += char;
+                        }
                     }
-                }
-                wrapped.push(currentLine);
+                    if (chunk) chunks.push(chunk);
+
+                    chunks.forEach((part, index) => {
+                        const spacer = currentLine && index === 0 ? ' ' : '';
+                        const testLine = currentLine + spacer + part;
+                        if (!currentLine || ctx.measureText(testLine).width <= maxWidth) {
+                            currentLine = testLine;
+                        } else {
+                            wrapped.push(currentLine);
+                            currentLine = part;
+                        }
+                        if (index < chunks.length - 1) {
+                            wrapped.push(currentLine);
+                            currentLine = '';
+                        }
+                    });
+                });
+                if (currentLine) wrapped.push(currentLine);
             });
             return wrapped;
+        }
+
+        function getFittedStickyText(ctx, el, padding) {
+            const maxWidth = Math.max(24, el.width - padding * 2);
+            const maxHeight = Math.max(24, el.height - padding * 2);
+            const preferredSize = Math.max(11, el.fontSize || 22);
+            const minimumSize = Math.min(13, preferredSize);
+            const fontFam = el.fontFamily || 'Patrick Hand';
+            let fontSize = preferredSize;
+            let lines = [];
+            let lineHeight = fontSize * 1.22;
+
+            while (fontSize >= minimumSize) {
+                ctx.font = `${fontSize}px "${fontFam}", cursive, sans-serif`;
+                lines = wrapTextLines(ctx, el.text, maxWidth);
+                lineHeight = fontSize * 1.22;
+                if (lines.length * lineHeight <= maxHeight) break;
+                fontSize -= 1;
+            }
+
+            const maxLines = Math.max(1, Math.floor(maxHeight / lineHeight));
+            if (lines.length > maxLines) {
+                lines = lines.slice(0, maxLines);
+                let last = lines[maxLines - 1].replace(/…$/, '');
+                while (last && ctx.measureText(last + '…').width > maxWidth) {
+                    last = last.slice(0, -1);
+                }
+                lines[maxLines - 1] = (last || '').trimEnd() + '…';
+            }
+            return { lines, fontSize, lineHeight };
         }
 
         function drawElement(ctx, el) {
@@ -2036,19 +1955,20 @@
 
                 // Sticky text
                 if (el.text && el.id !== editingElementId) {
-                    const fontSize = el.fontSize || 22;
-                    const fontFam = el.fontFamily || 'Patrick Hand';
-                    ctx.font = `${fontSize}px "${fontFam}", cursive, sans-serif`;
                     ctx.fillStyle = '#1e293b';
                     ctx.textBaseline = 'top';
                     const padding = 16;
-                    const lines = wrapTextLines(ctx, el.text, el.width - padding * 2);
-                    const lineHeight = fontSize * 1.25;
-                    lines.forEach((line, idx) => {
-                        if (el.y + padding + idx * lineHeight < el.y + el.height - 10) {
-                            ctx.fillText(line, el.x + padding, el.y + padding + idx * lineHeight);
-                        }
+                    const fitted = getFittedStickyText(ctx, el, padding);
+                    const fontFam = el.fontFamily || 'Patrick Hand';
+                    ctx.font = `${fitted.fontSize}px "${fontFam}", cursive, sans-serif`;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(el.x + padding, el.y + padding, Math.max(1, el.width - padding * 2), Math.max(1, el.height - padding * 2));
+                    ctx.clip();
+                    fitted.lines.forEach((line, idx) => {
+                        ctx.fillText(line, el.x + padding, el.y + padding + idx * fitted.lineHeight);
                     });
+                    ctx.restore();
                 }
             } else if (el.type === 'text') {
                 if (el.text && el.id !== editingElementId) {
@@ -2120,15 +2040,15 @@
 
                 const b = getElementBounds(el);
                 ctx.save();
-                ctx.strokeStyle = (el.locked || isProtectedOwnerElement(el)) ? '#f59e0b' : '#4f46e5';
+                ctx.strokeStyle = el.locked ? '#f59e0b' : '#4f46e5';
                 ctx.lineWidth = 2 / state.camera.zoom;
-                if (el.locked || isProtectedOwnerElement(el)) ctx.setLineDash([6 / state.camera.zoom, 4 / state.camera.zoom]);
+                if (el.locked) ctx.setLineDash([6 / state.camera.zoom, 4 / state.camera.zoom]);
 
                 ctx.strokeRect(b.x - 4 / state.camera.zoom, b.y - 4 / state.camera.zoom, b.width + 8 / state.camera.zoom, b.height + 8 / state.camera.zoom);
                 ctx.setLineDash([]);
 
                 // Draw Resize Handles only if single unlocked element selected
-                if (state.selectedIds.length === 1 && canTransformElement(el)) {
+                if (state.selectedIds.length === 1 && !el.locked) {
                     const hs = 8 / state.camera.zoom;
                     const handles = [
                         { x: b.x - 4 / state.camera.zoom, y: b.y - 4 / state.camera.zoom },
@@ -2310,7 +2230,7 @@
         }
 
         function hitTestResizeHandle(el, wx, wy) {
-            if (!canTransformElement(el)) return null;
+            if (el.locked) return null;
             const b = getElementBounds(el);
             const pad = 10 / state.camera.zoom;
             const handles = {
@@ -2380,6 +2300,13 @@
                 return;
             }
 
+            // Shared role is limited to selecting its own items and creating Sticker/Icon only.
+            if (isSharedRole && !['select', 'sticky', 'stamp'].includes(state.tool)) {
+                dragMode = 'pan';
+                canvas.style.cursor = 'grabbing';
+                return;
+            }
+
             if (state.tool === 'eraser') {
                 dragMode = 'erase';
                 eraseAtPoint(worldPos.x, worldPos.y);
@@ -2390,7 +2317,7 @@
                 // Check resize handles first if 1 element is selected
                 if (state.selectedIds.length === 1) {
                     const selEl = state.elements.find(item => item.id === state.selectedIds[0]);
-                    if (canTransformElement(selEl)) {
+                    if (selEl && !selEl.locked && canEditElement(selEl)) {
                         const handle = hitTestResizeHandle(selEl, worldPos.x, worldPos.y);
                         if (handle) {
                             dragMode = 'resize';
@@ -2404,7 +2331,7 @@
                 // Hit test elements from top layer down
                 let hitEl = null;
                 for (let i = state.elements.length - 1; i >= 0; i--) {
-                    if (hitTestElement(state.elements[i], worldPos.x, worldPos.y)) {
+                    if (hitTestElement(state.elements[i], worldPos.x, worldPos.y) && canEditElement(state.elements[i])) {
                         hitEl = state.elements[i];
                         break;
                     }
@@ -2423,20 +2350,17 @@
 
                     updatePropertiesPanel();
 
-                    // Move only the selected elements that are neither locked nor part of the protected owner design.
-                    const hasMovableElement = state.selectedIds.some(id => {
+                    // Only move if selected element(s) are not locked
+                    const anyLocked = state.selectedIds.some(id => {
                         const item = state.elements.find(x => x.id === id);
-                        return canTransformElement(item);
+                        return item && (item.locked || !canEditElement(item));
                     });
 
-                    if (hasMovableElement) {
+                    if (!anyLocked) {
                         dragMode = 'move';
                         initialElementsSnapshot = cloneElements(state.elements);
                     } else {
                         dragMode = null;
-                        if (isProtectedOwnerElement(hitEl)) {
-                            showToast('Thiết kế của chủ phòng không thể di chuyển. Các thuộc tính khác vẫn có thể chỉnh sửa.');
-                        }
                     }
                     render();
                 } else {
@@ -2495,7 +2419,7 @@
                     locked: false
                 };
             } else if (state.tool === 'sticky') {
-                const newSticky = {
+                const newSticky = markElementOwnership({
                     id: generateId(),
                     type: 'sticky',
                     x: worldPos.x - 100,
@@ -2509,7 +2433,7 @@
                     tilt: (Math.random() - 0.5) * 0.08,
                     opacity: 1,
                     locked: false
-                };
+                });
                 state.elements.push(newSticky);
                 state.selectedIds = [newSticky.id];
                 setTool('select');
@@ -2540,7 +2464,7 @@
                 startInlineTextEdit(newText);
                 isDragging = false;
             } else if (state.tool === 'stamp') {
-                const newStamp = {
+                const newStamp = markElementOwnership({
                     id: generateId(),
                     type: 'stamp',
                     stampType: state.subTool.stampType,
@@ -2553,7 +2477,7 @@
                     strokeWidth: 3,
                     opacity: 1,
                     locked: false
-                };
+                });
                 state.elements.push(newStamp);
                 state.selectedIds = [newStamp.id];
                 setTool('select');
@@ -2598,7 +2522,7 @@
                 state.selectedIds.forEach(id => {
                     const orig = initialElementsSnapshot.find(item => item.id === id);
                     const curr = state.elements.find(item => item.id === id);
-                    if (orig && curr && canTransformElement(curr)) {
+                    if (orig && curr && !curr.locked && canEditElement(curr)) {
                         if (curr.type === 'pen' && orig.points) {
                             curr.points = orig.points.map(pt => ({ x: pt.x + dx, y: pt.y + dy }));
                         } else {
@@ -2614,7 +2538,7 @@
             if (dragMode === 'resize' && state.selectedIds.length === 1) {
                 const orig = initialElementsSnapshot.find(item => item.id === state.selectedIds[0]);
                 const curr = state.elements.find(item => item.id === state.selectedIds[0]);
-                if (!orig || !curr || !canTransformElement(curr)) return;
+                if (!orig || !curr || curr.locked || !canEditElement(curr)) return;
 
                 const dx = worldPos.x - dragStartWorld.x;
                 const dy = worldPos.y - dragStartWorld.y;
@@ -2680,7 +2604,7 @@
                 if (mw > 5 || mh > 5) {
                     state.selectedIds = state.elements.filter(el => {
                         const b = getElementBounds(el);
-                        return b.x < mx + mw && b.x + b.width > mx && b.y < my + mh && b.y + b.height > my;
+                        return canEditElement(el) && b.x < mx + mw && b.x + b.width > mx && b.y < my + mh && b.y + b.height > my;
                     }).map(el => el.id);
                     updatePropertiesPanel();
                 }
@@ -2707,6 +2631,7 @@
                         currentDrawingElement.height = 0;
                     }
                 }
+                markElementOwnership(currentDrawingElement);
                 state.elements.push(currentDrawingElement);
                 if (currentDrawingElement.type !== 'pen') {
                     state.selectedIds = [currentDrawingElement.id];
@@ -2725,7 +2650,7 @@
             let erased = false;
             for (let i = state.elements.length - 1; i >= 0; i--) {
                 const el = state.elements[i];
-                if (canDeleteElement(el) && hitTestElement(el, wx, wy)) {
+                if (!el.locked && canEditElement(el) && hitTestElement(el, wx, wy)) {
                     state.elements.splice(i, 1);
                     erased = true;
                     break;
@@ -2749,7 +2674,7 @@
                         showToast('Phần tử này đang bị khóa. Hãy mở khóa để sửa nội dung.');
                         return;
                     }
-                    if (el.type === 'sticky' || el.type === 'text') {
+                    if (canEditElement(el) && (el.type === 'sticky' || el.type === 'text')) {
                         startInlineTextEdit(el);
                         return;
                     }
@@ -2887,6 +2812,10 @@
         // 10. IMAGE UPLOAD, DRAG-DROP & CLIPBOARD PASTE
         // ==========================================
         function insertImageFromDataUrl(dataUrl) {
+            if (isSharedRole) {
+                showToast('Vai trò được chia sẻ chỉ có thể thêm Sticker và Icon.');
+                return;
+            }
             const img = new Image();
             img.onload = () => {
                 // Compress / resize large images so Firestore sync & canvas stay fast
@@ -2965,6 +2894,7 @@
         canvas.addEventListener('dragover', (e) => e.preventDefault());
         canvas.addEventListener('drop', (e) => {
             e.preventDefault();
+            if (isSharedRole) return;
             const file = e.dataTransfer?.files[0];
             if (file && file.type.startsWith('image/')) {
                 const reader = new FileReader();
@@ -2979,6 +2909,9 @@
         const popover = document.getElementById('toolOptionsPopover');
 
         function setTool(toolName) {
+            if (isSharedRole && !['select', 'pan', 'sticky', 'stamp'].includes(toolName)) {
+                toolName = 'pan';
+            }
             state.tool = toolName;
             document.querySelectorAll('.tool-btn').forEach(btn => {
                 if (btn.dataset.tool === toolName) {
@@ -3095,7 +3028,7 @@
         const propPanel = document.getElementById('propertiesPanel');
 
         function updatePropertiesPanel() {
-            const selectedEls = state.elements.filter(e => state.selectedIds.includes(e.id));
+            const selectedEls = state.elements.filter(e => state.selectedIds.includes(e.id) && canEditElement(e));
             const isDrawingTool = ['pen', 'arrow', 'shape', 'text'].includes(state.tool);
 
             if (selectedEls.length === 0 && !isDrawingTool) {
@@ -3130,6 +3063,8 @@
                 lockNotice.classList.add('hidden');
                 controlsContainer.classList.remove('opacity-40', 'pointer-events-none');
             }
+            // The shared workspace intentionally omits lock management.
+            lockBtn.classList.toggle('hidden', isSharedRole || !target);
 
             // Title & Relevant Sections
             const activeType = target ? target.type : state.tool;
@@ -3238,6 +3173,7 @@
         document.getElementById('lockElementBtn').addEventListener('click', () => {
             if (state.selectedIds.length === 0) return;
             const firstEl = state.elements.find(e => e.id === state.selectedIds[0]);
+            if (!firstEl || !canEditElement(firstEl)) return;
             const targetLockState = !firstEl?.locked;
 
             state.selectedIds.forEach(id => {
@@ -3338,7 +3274,7 @@
         // Layer Ordering, Duplicate & Delete
         document.getElementById('bringFrontBtn').addEventListener('click', () => {
             if (state.selectedIds.length === 0) return;
-            const selected = state.elements.filter(e => state.selectedIds.includes(e.id));
+            const selected = state.elements.filter(e => state.selectedIds.includes(e.id) && canEditElement(e));
             const rest = state.elements.filter(e => !state.selectedIds.includes(e.id));
             state.elements = [...rest, ...selected];
             pushHistory();
@@ -3347,7 +3283,7 @@
 
         document.getElementById('sendBackBtn').addEventListener('click', () => {
             if (state.selectedIds.length === 0) return;
-            const selected = state.elements.filter(e => state.selectedIds.includes(e.id));
+            const selected = state.elements.filter(e => state.selectedIds.includes(e.id) && canEditElement(e));
             const rest = state.elements.filter(e => !state.selectedIds.includes(e.id));
             state.elements = [...selected, ...rest];
             pushHistory();
@@ -3359,12 +3295,11 @@
             const newIds = [];
             state.selectedIds.forEach(id => {
                 const orig = state.elements.find(e => e.id === id);
-                if (orig) {
+                if (orig && canEditElement(orig)) {
                     const copy = JSON.parse(JSON.stringify(orig));
                     copy.id = generateId();
                     copy.locked = false;
-                    copy._createdByRole = isCommenterOnly ? 'shared' : 'owner';
-                    copy._createdBy = currentUser?.uid || userDisplayName;
+                    markElementOwnership(copy);
                     if (copy.type === 'pen' && copy.points) {
                         copy.points = copy.points.map(p => ({ x: p.x + 28, y: p.y + 28 }));
                     } else {
@@ -3384,18 +3319,15 @@
 
         function deleteSelected() {
             if (state.selectedIds.length === 0) return;
-            const deletableIds = state.selectedIds.filter(id => {
+            const unlockedToDelete = state.selectedIds.filter(id => {
                 const el = state.elements.find(e => e.id === id);
-                return canDeleteElement(el);
+                return el && !el.locked && canEditElement(el);
             });
-            if (deletableIds.length === 0) {
-                const hasProtected = state.selectedIds.some(id => isProtectedOwnerElement(id));
-                showToast(hasProtected
-                    ? 'Không thể xóa thiết kế ban đầu của chủ phòng.'
-                    : 'Không thể xóa vì đối tượng đang bị khóa!');
+            if (unlockedToDelete.length === 0) {
+                showToast('Không thể xóa vì đối tượng đang bị khóa!');
                 return;
             }
-            state.elements = state.elements.filter(e => !deletableIds.includes(e.id));
+            state.elements = state.elements.filter(e => !unlockedToDelete.includes(e.id));
             state.selectedIds = [];
             updatePropertiesPanel();
             pushHistory();
@@ -3572,18 +3504,7 @@
                 try {
                     const parsed = JSON.parse(ev.target.result);
                     if (Array.isArray(parsed.elements)) {
-                        if (isCommenterOnly && initialDesignCaptured) {
-                            const protectedDesign = state.elements.filter(el => isProtectedOwnerElement(el));
-                            const importedElements = cloneElements(parsed.elements).map(el => ({
-                                ...el,
-                                id: generateId(),
-                                _createdByRole: 'shared',
-                                _createdBy: currentUser?.uid || userDisplayName
-                            }));
-                            state.elements = [...protectedDesign, ...importedElements];
-                        } else {
-                            state.elements = parsed.elements;
-                        }
+                        state.elements = parsed.elements;
                         if (parsed.title) {
                             state.boardTitle = parsed.title;
                             document.getElementById('boardTitleInput').value = parsed.title;
@@ -3605,26 +3526,19 @@
 
         // Clear Board
         document.getElementById('clearBoardBtn').addEventListener('click', () => {
-            if (isCommenterOnly && initialDesignCaptured) {
-                state.elements = state.elements.filter(el => isProtectedOwnerElement(el));
-                showToast('Đã xóa các nội dung cộng tác; thiết kế ban đầu vẫn được bảo vệ.');
-            } else {
-                state.elements = [];
-                showToast('Đã làm sạch bảng trắng');
-            }
+            state.elements = [];
             state.selectedIds = [];
             updatePropertiesPanel();
             pushHistory();
             render();
+            showToast('Đã làm sạch bảng trắng');
         });
 
         // Share Modal & Room Controls
         const shareModal = document.getElementById('shareModal');
         document.getElementById('openShareModalBtn').addEventListener('click', () => {
             document.getElementById('userNameInput').value = userDisplayName;
-            const urls = buildShareUrls(currentRoomId);
-            document.getElementById('commentShareLinkInput').value = urls.commentUrl;
-            document.getElementById('shareLinkInput').value = urls.editUrl;
+            document.getElementById('shareLinkInput').value = window.location.href;
             shareModal.classList.remove('hidden');
         });
         document.getElementById('closeShareModalBtn').addEventListener('click', () => {
@@ -3646,7 +3560,7 @@
         });
 
         document.getElementById('copyCommentLinkBtn').addEventListener('click', () => {
-            copyTextFallback(document.getElementById('commentShareLinkInput').value, 'Đã sao chép Link cộng tác có bảo vệ thiết kế gốc!');
+            copyTextFallback(document.getElementById('commentShareLinkInput').value, 'Đã sao chép Link Chỉ thêm mới (Bảo vệ thiết kế gốc)!');
         });
 
         document.getElementById('copyShareLinkBtn').addEventListener('click', () => {
@@ -3685,10 +3599,6 @@
                 state.elements = [];
                 state.comments = [];
                 state.selectedIds = [];
-                state.history = [];
-                state.historyIndex = -1;
-                protectedOwnerElements.clear();
-                initialDesignCaptured = false;
                 connectToRoom(targetRoom);
                 showToast(`Đã tham gia phòng: ${targetRoom}`);
             } else {
@@ -3841,7 +3751,7 @@
                             </div>
                             <div class="flex items-center gap-1.5">
                                 <span class="text-[10px] text-slate-400">${c.createdAt || ''}</span>
-                                ${(isPinned) ? `
+                                ${(!isSharedRole && isPinned) ? `
                                     <button class="resolve-cmt-btn text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-700 font-semibold" data-cid="${c.id}" title="Đánh dấu đã xử lý">
                                         ${c.resolved ? 'Mở lại' : 'Xong ✓'}
                                     </button>
