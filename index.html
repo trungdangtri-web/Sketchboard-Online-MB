@@ -673,6 +673,9 @@
         let shareSnapshotLoaded = false;
         let cloudSaveSucceeded = false;
         let firebaseRoomLoaded = false;
+        let deletedElementIds = new Set();
+        let pendingDeletionIds = new Set();
+        let unsyncedChanges = false;
         let renderFrameId = 0;
         const elementBoundsCache = new WeakMap();
 
@@ -869,7 +872,7 @@
                     } catch (e) {}
                 });
             }
-            return merged;
+            return merged.filter(el => !deletedElementIds.has(String(el.id)));
         }
 
         function escapeHtml(value) {
@@ -1136,6 +1139,7 @@
         }
         function connectToCustomRtdb(roomId) {
             firebaseRoomLoaded = false;
+            deletedElementIds.clear(); pendingDeletionIds.clear(); unsyncedChanges = false;
             state.elements = []; state.comments = []; renderCommentsList(); render();
             currentRoomId = roomId.toUpperCase();
 
@@ -1163,11 +1167,14 @@
                     const etag = res.headers.get('etag');
                     const data = await res.json();
                     const remoteTime = Number(data?.updatedAt) || 0;
+                    if (data?.deletedElements && typeof data.deletedElements === 'object') {
+                        Object.keys(data.deletedElements).forEach(id => deletedElementIds.add(String(id)));
+                    }
                     // Never replace newer local edits with an older server snapshot.
                     if (data && remoteTime < lastLocalMutationAt && !isCommenterOnly && firebaseRoomLoaded) {
                         cloudSaveRequested = true; saveToCustomRtdb(); return;
                     }
-                    if (cloudSaveRunning || cloudSaveRequested || localRevision !== revisionAtRequest) return;
+                    if (cloudSaveRunning || cloudSaveRequested || unsyncedChanges || localRevision !== revisionAtRequest) return;
                     remoteEtag = etag || null;
                     
                     if (data) {
@@ -1215,9 +1222,10 @@
             const endpoint = `${customRtdbUrl.replace(/\/+$/, '')}/rooms/${encodeURIComponent(room)}.json`;
             cloudSaveRequested = false;
             const revision = localRevision;
+            const deletionsToSave = [...pendingDeletionIds];
             const mutationTime = Math.max(Date.now(), lastLocalMutationAt);
             try {
-                const { base, shared } = splitElementsForSync();
+                const { base, shared } = splitElementsForSync(state.elements.filter(e => !deletedElementIds.has(String(e.id))));
                 let res;
                 if (isCommenterOnly) {
                     // Firebase REST PATCH cannot use a slash inside a JSON property name.
@@ -1230,19 +1238,24 @@
                         body: JSON.stringify({ commentsJson: JSON.stringify(state.comments), updatedAt: mutationTime }) });
                 } else {
                     // Do not overwrite other guests' independently saved branches.
+                    const payload = { title: state.boardTitle, elementsJson: JSON.stringify(base),
+                        commentsJson: JSON.stringify(state.comments), updatedAt: mutationTime };
+                    // Tombstones prevent guest-created stickers from reappearing during remote merges.
+                    for (const id of deletionsToSave) payload['deletedElements/' + id] = mutationTime;
                     res = await fetch(endpoint, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ title: state.boardTitle, elementsJson: JSON.stringify(base),
-                            commentsJson: JSON.stringify(state.comments), updatedAt: mutationTime }) });
+                        body: JSON.stringify(payload) });
                 }
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 if (generation !== roomGeneration) return;
+                deletionsToSave.forEach(id => pendingDeletionIds.delete(id));
+                if (revision === localRevision) unsyncedChanges = false;
                 remoteEtag = null;
                 lastRemoteUpdatedAt = mutationTime;
                 cloudSaveSucceeded = true;
                 updateSyncBadge('Đã lưu lên mạng', 'emerald');
             } catch (e) {
                 console.error('RTDB save error:', e);
-                updateSyncBadge('Chưa lưu online - đã giữ bản trên máy', 'amber');
+                updateSyncBadge('Lưu Firebase thất bại - sẽ thử lại khi chỉnh sửa', 'rose');
             } finally {
                 cloudSaveRunning = false;
                 if (generation === roomGeneration && (cloudSaveRequested || revision !== localRevision)) {
@@ -1347,6 +1360,7 @@
         function scheduleCloudSave() {
             if (!firebaseRoomLoaded && customRtdbUrl) { updateSyncBadge('Đang chờ Firebase - không lưu', 'rose'); return; }
             lastLocalMutationAt = Date.now();
+            unsyncedChanges = true;
             localRevision++;
             // Never write board data to local storage.
             clearTimeout(localSaveTimer);
@@ -3557,6 +3571,13 @@
                 return;
             }
             state.elements = state.elements.filter(e => !unlockedToDelete.includes(e.id));
+            if (!isCommenterOnly) {
+                unlockedToDelete.forEach(id => {
+                    const key = String(id);
+                    deletedElementIds.add(key);
+                    pendingDeletionIds.add(key);
+                });
+            }
             state.selectedIds = [];
             updatePropertiesPanel();
             pushHistory();
