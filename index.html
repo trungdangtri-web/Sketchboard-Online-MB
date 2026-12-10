@@ -154,7 +154,7 @@
     <canvas id="boardCanvas"></canvas>
 
     <!-- Inline Text Editor for Sticky Notes & Text Elements -->
-    <textarea id="inlineTextEditor" maxlength="5000" class="hidden" placeholder="Nhập nội dung..."></textarea>
+    <textarea id="inlineTextEditor" maxlength="5000" class="hidden" placeholder=""></textarea>
 
     <!-- Top Navigation & Collaboration Bar -->
     <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
@@ -1972,7 +1972,7 @@
             ctx.textAlign = 'left';
             ctx.textBaseline = 'top';
             const totalH = layout.lines.length * layout.lineHeight;
-            const startY = el.y + padding + Math.max(0, (layout.innerH - totalH) / 2);
+            const startY = el.y + padding;
             layout.lines.forEach((line, idx) => {
                 ctx.fillText(line, el.x + padding, startY + idx * layout.lineHeight, layout.innerW);
             });
@@ -2119,12 +2119,10 @@
 
                 // Reset shadow for crisp text & tape strip
                 ctx.shadowColor = 'transparent';
-                // Subtle top adhesive strip
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-                ctx.fillRect(el.x + el.width * 0.32, el.y - 4, el.width * 0.36, 10);
+                // No decorative tape: keep the entire sticker clear for text.
 
                 drawFittedElementText(ctx, el, {
-                    padding: Math.max(8, Math.min(16, Math.min(Math.abs(el.width), Math.abs(el.height)) * .08)),
+                    padding: Math.max(1, Math.min(10, Math.min(Math.abs(el.width), Math.abs(el.height)) * .07)),
                     color: '#1e293b'
                 });
             } else if (el.type === 'text') {
@@ -2992,10 +2990,12 @@
             textEditor.style.outline = 'none';
             textEditor.style.boxShadow = 'none';
             textEditor.style.borderRadius = '0';
+            textEditor.style.appearance = 'none';
+            textEditor.style.webkitAppearance = 'none';
             textEditor.style.boxSizing = 'border-box';
             textEditor.style.overflow = 'hidden';
             textEditor.style.resize = 'none';
-            textEditor.style.paddingTop = `${Math.max(0, (layout.innerH - layout.lines.length * layout.lineHeight) / 2) * state.camera.zoom}px`;
+            textEditor.style.paddingTop = '0';
             textEditor.style.top = `${screenPos.y + worldPadding * state.camera.zoom}px`;
             textEditor.style.left = `${screenPos.x + worldPadding * state.camera.zoom}px`;
             textEditor.style.transform = `rotate(${(el.rotation || 0) + (el.tilt || 0)}rad)`;
