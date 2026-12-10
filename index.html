@@ -1928,20 +1928,20 @@
         function getResponsiveTextLayout(ctx, el, padding, bold = false) {
             const width = Math.max(1, Math.abs(el.width));
             const height = Math.max(1, Math.abs(el.height));
-            const safePad = Math.min(padding, width * .12, height * .12);
+            const safePad = Math.min(padding, width * .09, height * .09);
             const innerW = Math.max(1, width - safePad * 2);
             const innerH = Math.max(1, height - safePad * 2);
             const baseSize = Math.max(1, Math.min(18, Number(el.fontSize) || 11));
             const referenceW = el.type === 'sticky' ? 76 : 105;
             const referenceH = el.type === 'sticky' ? 60 : 27;
             const scale = Math.min(width / referenceW, height / referenceH);
-            const maxSize = Math.max(.5, Math.min(18, baseSize * scale));
+            const maxSize = Math.max(.25, Math.min(18, baseSize * scale));
             const family = el.fontFamily || 'Patrick Hand';
             const text = String(el.text || '');
             let fontSize = maxSize, lines = [], lineHeight = 0;
             const setFont = size => { ctx.font = `${bold ? 'bold ' : ''}${size}px "${family}", cursive, sans-serif`; };
             // Binary search fits ALL lines in the box, including long unbroken words.
-            let low = .5, high = maxSize;
+            let low = .25, high = maxSize;
             for (let i = 0; i < 15; i++) {
                 const mid = (low + high) / 2;
                 setFont(mid);
@@ -1950,7 +1950,7 @@
                 const fits = candidate.length * lh <= innerH && candidate.every(line => ctx.measureText(line).width <= innerW + .5);
                 if (fits) low = mid; else high = mid;
             }
-            fontSize = Math.max(.5, low);
+            fontSize = Math.max(.25, low);
             setFont(fontSize);
             lines = wrapTextLines(ctx, text, innerW);
             lineHeight = fontSize * 1.2;
@@ -1972,7 +1972,7 @@
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
             const totalH = layout.lines.length * layout.lineHeight;
-            const startY = el.y + padding + Math.max(0, (layout.innerH - totalH) / 2);
+            const startY = el.y + (Math.abs(el.height) - totalH) / 2;
             layout.lines.forEach((line, idx) => {
                 ctx.fillText(line, el.x + padding + layout.innerW / 2, startY + idx * layout.lineHeight, layout.innerW);
             });
@@ -2754,15 +2754,15 @@
                     }));
                     elementBoundsCache.delete(curr);
                 } else {
-                    if (activeHandle.includes('e')) curr.width = Math.max(24, orig.width + dx);
-                    if (activeHandle.includes('s')) curr.height = Math.max(24, orig.height + dy);
+                    if (activeHandle.includes('e')) curr.width = Math.max((curr.type === 'sticky' || curr.type === 'text') ? 8 : 24, orig.width + dx);
+                    if (activeHandle.includes('s')) curr.height = Math.max((curr.type === 'sticky' || curr.type === 'text') ? 8 : 24, orig.height + dy);
                     if (activeHandle.includes('w')) {
-                        const newW = Math.max(24, orig.width - dx);
+                        const newW = Math.max((curr.type === 'sticky' || curr.type === 'text') ? 8 : 24, orig.width - dx);
                         curr.x = orig.x + (orig.width - newW);
                         curr.width = newW;
                     }
                     if (activeHandle.includes('n')) {
-                        const newH = Math.max(24, orig.height - dy);
+                        const newH = Math.max((curr.type === 'sticky' || curr.type === 'text') ? 8 : 24, orig.height - dy);
                         curr.y = orig.y + (orig.height - newH);
                         curr.height = newH;
                     }
@@ -2968,8 +2968,8 @@
 
         function syncInlineEditorStyles(el) {
             const screenPos = worldToScreen(el.x, el.y);
-            const pad = (el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(el.width, el.height) * .07)) : 4) * state.camera.zoom;
-            const worldPadding = el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(Math.abs(el.width), Math.abs(el.height)) * .07)) : 4;
+            const pad = (el.type === 'sticky' ? Math.max(1, Math.min(10, Math.min(el.width, el.height) * .07)) : 2) * state.camera.zoom;
+            const worldPadding = el.type === 'sticky' ? Math.max(1, Math.min(10, Math.min(Math.abs(el.width), Math.abs(el.height)) * .07)) : 2;
             const layout = getResponsiveTextLayout(ctx, el, worldPadding, el.type === 'text');
             const editorW = Math.max(1, (Math.abs(el.width) - worldPadding * 2) * state.camera.zoom);
             const editorH = Math.max(1, (Math.abs(el.height) - worldPadding * 2) * state.camera.zoom);
@@ -2984,9 +2984,13 @@
             textEditor.style.lineHeight = '1.22';
             textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
             textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
-            textEditor.style.padding = `0 ${Math.min(2, editorW * .03)}px`;
+            textEditor.style.padding = '0';
+            textEditor.style.textAlign = 'center';
             textEditor.style.boxSizing = 'border-box';
             textEditor.style.overflow = 'hidden';
+            textEditor.style.resize = 'none';
+            textEditor.style.top = `${screenPos.y + (Math.abs(el.height) * state.camera.zoom - editorH) / 2}px`;
+            textEditor.style.left = `${screenPos.x + (Math.abs(el.width) * state.camera.zoom - editorW) / 2}px`;
             textEditor.style.transform = `rotate(${(el.rotation || 0) + (el.tilt || 0)}rad)`;
         }
 
