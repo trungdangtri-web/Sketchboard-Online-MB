@@ -237,6 +237,8 @@
         <!-- Right: Online Users, Discussion Drawer Toggle & Share Button -->
         <div class="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl px-3 py-2 pointer-events-auto">
             <!-- Active Collaborators Avatars -->
+              <button id="onlineUsersBtn" type="button" aria-expanded="false" title="Xem người đang truy cập" class="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-slate-700"><span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span><span id="onlineUsersCount">0</span> online</button>
+              <div id="onlineUsersPanel" class="hidden absolute right-3 top-full mt-2 w-60 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-3 text-xs text-slate-800 dark:text-slate-100 z-50"><div class="font-bold mb-2">Đang truy cập phòng</div><div id="onlineUsersNames" class="space-y-1 max-h-52 overflow-y-auto">Chưa có dữ liệu</div><p class="text-[10px] text-slate-500 mt-2">Tên do người truy cập tự đặt.</p></div>
             <div id="activeUsersList" class="flex -space-x-2 overflow-hidden items-center pr-1" title="Thành viên đang trực tuyến">
                 <!-- Populated dynamically -->
             </div>
@@ -992,6 +994,73 @@
         let saveTimeout = null;
         let unsubscribeBoard = null;
         let unsubscribePresence = null;
+          let presenceHeartbeatTimer = null;
+          let presencePollTimer = null;
+          let presenceRoomId = null;
+          const PRESENCE_TTL = 45000;
+          const presenceBase = () => `${customRtdbUrl.replace(/\/+$/, '')}/presence/${encodeURIComponent(currentRoomId)}`;
+          function stopRtdbPresence() {
+              clearInterval(presenceHeartbeatTimer);
+              clearInterval(presencePollTimer);
+              presenceHeartbeatTimer = presencePollTimer = null;
+              if (presenceRoomId && customRtdbUrl) {
+                  const oldUrl = `${customRtdbUrl.replace(/\/+$/, '')}/presence/${encodeURIComponent(presenceRoomId)}/${encodeURIComponent(clientId)}.json`;
+                  fetch(oldUrl, { method: 'DELETE', keepalive: true }).catch(() => {});
+              }
+              presenceRoomId = null;
+          }
+          async function writeRtdbPresence() {
+              if (!customRtdbUrl || !presenceRoomId || document.hidden) return;
+              const endpoint = `${presenceBase()}/${encodeURIComponent(clientId)}.json`;
+              try {
+                  await fetch(endpoint, { method: 'PUT', headers: {'Content-Type':'application/json'},
+                      body: JSON.stringify({ uid: clientId, name: userDisplayName, color: myUserColor,
+                          role: currentUserRole, updatedAt: Date.now() }) });
+              } catch (err) { console.warn('Presence write failed', err); }
+          }
+          async function pollRtdbPresence() {
+              if (!presenceRoomId || document.hidden) return;
+              try {
+                  const res = await fetch(`${presenceBase()}.json`, { cache: 'no-store' });
+                  if (!res.ok) throw new Error('Presence HTTP ' + res.status);
+                  const data = await res.json();
+                  const now = Date.now();
+                  const users = Object.values(data || {}).filter(u => u && Number.isFinite(u.updatedAt) && now - u.updatedAt < PRESENCE_TTL && u.updatedAt <= now + 10000);
+                  renderActiveUsersAvatars(users);
+              } catch (err) { console.warn('Presence read failed', err); renderPresenceUnavailable(); }
+          }
+          function startRtdbPresence() {
+              stopRtdbPresence();
+              presenceRoomId = currentRoomId;
+              writeRtdbPresence(); pollRtdbPresence();
+              presenceHeartbeatTimer = setInterval(writeRtdbPresence, 15000);
+              presencePollTimer = setInterval(pollRtdbPresence, 5000);
+          }
+          function renderPresenceUnavailable() {
+              document.getElementById('onlineUsersCount').textContent = '?';
+              document.getElementById('onlineUsersNames').textContent = 'Không đọc được danh sách trực tuyến. Kiểm tra quyền Firebase.';
+          }
+          document.getElementById('onlineUsersBtn').addEventListener('click', e => {
+              e.stopPropagation();
+              const panel = document.getElementById('onlineUsersPanel');
+              panel.classList.toggle('hidden');
+              document.getElementById('onlineUsersBtn').setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
+          });
+          document.addEventListener('click', e => {
+              if (!e.target.closest('#onlineUsersPanel') && !e.target.closest('#onlineUsersBtn')) {
+                  document.getElementById('onlineUsersPanel').classList.add('hidden');
+                  document.getElementById('onlineUsersBtn').setAttribute('aria-expanded', 'false');
+              }
+          });
+          document.addEventListener('visibilitychange', () => {
+              if (!document.hidden && presenceRoomId) { writeRtdbPresence(); pollRtdbPresence(); }
+          });
+          window.addEventListener('pagehide', () => {
+              if (presenceRoomId) {
+                  const url = `${presenceBase()}/${encodeURIComponent(clientId)}.json`;
+                  fetch(url, { method: 'DELETE', keepalive: true }).catch(() => {});
+              }
+          });
 
         async function initFirebase() {
             applyRolePermissionsUI();
@@ -1144,6 +1213,7 @@
             currentRoomId = roomId.toUpperCase();
 
             const generation = ++roomGeneration;
+              startRtdbPresence();
             remoteEtag = null; lastRemoteSignature = ''; lastRemoteUpdatedAt = 0;
             document.getElementById('roomCodeDisplay').textContent = currentRoomId;
             document.getElementById('modalRoomCode').textContent = currentRoomId;
@@ -1449,7 +1519,17 @@
         function renderActiveUsersAvatars(users) {
             const container = document.getElementById('activeUsersList');
             container.innerHTML = '';
-            users.slice(0, 5).forEach(u => {
+              document.getElementById('onlineUsersCount').textContent = String(users.length);
+              const names = document.getElementById('onlineUsersNames');
+              names.replaceChildren();
+              if (!users.length) names.textContent = 'Chưa có người trực tuyến';
+              users.forEach(u => {
+                  const row = document.createElement('div');
+                  row.className = 'py-1 border-b border-slate-100 dark:border-slate-700 break-words';
+                  row.textContent = `${u.name || 'Khách'}${u.uid === clientId || u.uid === currentUser?.uid ? ' (Bạn)' : ''} · ${u.role === 'comment' ? 'Được chia sẻ' : 'Thiết kế'}`;
+                  names.appendChild(row);
+              });
+              users.slice(0, 5).forEach(u => {
                 const badge = document.createElement('div');
                 const initial = (u.name || 'U').charAt(0).toUpperCase();
                 badge.className = 'w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold ring-2 ring-white dark:ring-slate-800 shadow-sm';
@@ -1931,11 +2011,11 @@
             const safePad = Math.min(padding, width * .09, height * .09);
             const innerW = Math.max(1, width - safePad * 2);
             const innerH = Math.max(1, height - safePad * 2);
-            const baseSize = Math.max(1, Math.min(18, Number(el.fontSize) || 11));
+            const baseSize = Math.max(1, Math.min(72, Number(el.fontSize) || 11));
             const referenceW = el.type === 'sticky' ? 76 : 105;
             const referenceH = el.type === 'sticky' ? 60 : 27;
             const scale = Math.min(width / referenceW, height / referenceH);
-            const maxSize = Math.max(.25, Math.min(18, baseSize * scale));
+            const maxSize = Math.max(.25, Math.min(72, baseSize * scale));
             const family = el.fontFamily || 'Patrick Hand';
             const text = String(el.text || '');
             let fontSize = maxSize, lines = [], lineHeight = 0;
@@ -1965,16 +2045,18 @@
             const layout = getResponsiveTextLayout(ctx, el, padding, bold);
             ctx.save();
             ctx.beginPath();
-            ctx.rect(el.x + padding, el.y + padding, layout.innerW, layout.innerH);
+            const insetX = (Math.abs(el.width) - layout.innerW) / 2;
+              const insetY = (Math.abs(el.height) - layout.innerH) / 2;
+              ctx.rect(el.x + insetX, el.y + insetY, layout.innerW, layout.innerH);
             ctx.clip();
             ctx.font = `${bold ? 'bold ' : ''}${layout.fontSize}px "${layout.family}", cursive, sans-serif`;
             ctx.fillStyle = color;
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'top';
-            const totalH = layout.lines.length * layout.lineHeight;
-            const startY = el.y + padding;
+            ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              const totalH = layout.lines.length * layout.lineHeight;
+              const startY = el.y + Math.abs(el.height) / 2 - totalH / 2 + layout.lineHeight / 2;
             layout.lines.forEach((line, idx) => {
-                ctx.fillText(line, el.x + padding, startY + idx * layout.lineHeight, layout.innerW);
+                ctx.fillText(line, el.x + Math.abs(el.width) / 2, startY + idx * layout.lineHeight, layout.innerW);
             });
             ctx.restore();
         }
@@ -2983,7 +3065,7 @@
             textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
             textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
             textEditor.style.padding = '0';
-            textEditor.style.textAlign = 'left';
+            textEditor.style.textAlign = 'center';
             textEditor.style.background = 'transparent';
             textEditor.style.backgroundColor = 'transparent';
             textEditor.style.border = '0';
@@ -2995,7 +3077,7 @@
             textEditor.style.boxSizing = 'border-box';
             textEditor.style.overflow = 'hidden';
             textEditor.style.resize = 'none';
-            textEditor.style.paddingTop = '0';
+            textEditor.style.paddingTop = `${Math.max(0, (editorH - layout.lines.length * layout.lineHeight * state.camera.zoom) / 2)}px`;
             textEditor.style.top = `${screenPos.y + worldPadding * state.camera.zoom}px`;
             textEditor.style.left = `${screenPos.x + worldPadding * state.camera.zoom}px`;
             textEditor.style.transform = `rotate(${(el.rotation || 0) + (el.tilt || 0)}rad)`;
@@ -3411,8 +3493,8 @@
             if (activeType === 'text' || activeType === 'sticky') {
                 document.getElementById('propSizeLabel').textContent = 'Cỡ chữ';
                 sizeSlider.min = 6;
-                sizeSlider.max = 32;
-                const val = target ? (target.fontSize || 24) : state.subTool.fontSize;
+                sizeSlider.max = 72;
+                const val = target ? (target.fontSize || 11) : state.subTool.fontSize;
                 sizeSlider.value = val;
                 document.getElementById('propSizeValue').textContent = `${val}px`;
             } else {
@@ -3863,7 +3945,8 @@
             const val = document.getElementById('userNameInput').value.trim();
             if (val) {
                 userDisplayName = val;
-                updateMyPresence(dragStartWorld.x, dragStartWorld.y);
+                  if (presenceRoomId) writeRtdbPresence();
+                  updateMyPresence(dragStartWorld.x, dragStartWorld.y);
                 showToast(`Đã đổi tên thành: ${userDisplayName}`);
             }
         });
