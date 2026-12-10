@@ -1931,11 +1931,11 @@
             const safePad = Math.min(padding, width * .12, height * .12);
             const innerW = Math.max(1, width - safePad * 2);
             const innerH = Math.max(1, height - safePad * 2);
-            const baseSize = Math.max(1, Math.min(18, Number(el.fontSize) || 11));
+            const baseSize = Math.max(1, Math.min(96, Number(el.fontSize) || 11));
             const referenceW = el.type === 'sticky' ? 76 : 105;
             const referenceH = el.type === 'sticky' ? 60 : 27;
             const scale = Math.min(width / referenceW, height / referenceH);
-            const maxSize = Math.max(.5, Math.min(18, baseSize * scale));
+            const maxSize = Math.max(.5, Math.min(96, baseSize * Math.max(.2, scale)));
             const family = el.fontFamily || 'Patrick Hand';
             const text = String(el.text || '');
             let fontSize = maxSize, lines = [], lineHeight = 0;
@@ -1965,16 +1965,18 @@
             const layout = getResponsiveTextLayout(ctx, el, padding, bold);
             ctx.save();
             ctx.beginPath();
-            ctx.rect(el.x + padding, el.y + padding, layout.innerW, layout.innerH);
+            const insetX = (Math.abs(el.width) - layout.innerW) / 2;
+              const insetY = (Math.abs(el.height) - layout.innerH) / 2;
+              ctx.rect(el.x + insetX, el.y + insetY, layout.innerW, layout.innerH);
             ctx.clip();
             ctx.font = `${bold ? 'bold ' : ''}${layout.fontSize}px "${layout.family}", cursive, sans-serif`;
             ctx.fillStyle = color;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
             const totalH = layout.lines.length * layout.lineHeight;
-            const startY = el.y + padding + Math.max(0, (layout.innerH - totalH) / 2);
+            const startY = el.y + insetY + Math.max(0, (layout.innerH - totalH) / 2);
             layout.lines.forEach((line, idx) => {
-                ctx.fillText(line, el.x + padding + layout.innerW / 2, startY + idx * layout.lineHeight, layout.innerW);
+                ctx.fillText(line, el.x + Math.abs(el.width) / 2, startY + idx * layout.lineHeight, layout.innerW);
             });
             ctx.restore();
         }
@@ -2966,8 +2968,8 @@
 
         function syncInlineEditorStyles(el) {
             const screenPos = worldToScreen(el.x, el.y);
-            const pad = (el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(el.width, el.height) * .07)) : 4) * state.camera.zoom;
-            const worldPadding = el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(Math.abs(el.width), Math.abs(el.height)) * .07)) : 4;
+            const pad = (el.type === 'sticky' ? Math.max(8, Math.min(16, Math.min(Math.abs(el.width), Math.abs(el.height)) * .08)) : 4) * state.camera.zoom;
+            const worldPadding = el.type === 'sticky' ? Math.max(8, Math.min(16, Math.min(Math.abs(el.width), Math.abs(el.height)) * .08)) : 4;
             const layout = getResponsiveTextLayout(ctx, el, worldPadding, el.type === 'text');
             const editorW = Math.max(1, (Math.abs(el.width) - worldPadding * 2) * state.camera.zoom);
             const editorH = Math.max(1, (Math.abs(el.height) - worldPadding * 2) * state.camera.zoom);
@@ -2982,7 +2984,8 @@
             textEditor.style.lineHeight = '1.22';
             textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
             textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
-            textEditor.style.padding = `0 ${Math.min(2, editorW * .03)}px`;
+            textEditor.style.padding = '0';
+              textEditor.style.textAlign = 'center';
             textEditor.style.boxSizing = 'border-box';
             textEditor.style.overflow = 'hidden';
             textEditor.style.transform = `rotate(${(el.rotation || 0) + (el.tilt || 0)}rad)`;
