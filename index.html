@@ -1969,12 +1969,12 @@
             ctx.clip();
             ctx.font = `${bold ? 'bold ' : ''}${layout.fontSize}px "${layout.family}", cursive, sans-serif`;
             ctx.fillStyle = color;
-            ctx.textAlign = 'center';
+            ctx.textAlign = 'left';
             ctx.textBaseline = 'top';
             const totalH = layout.lines.length * layout.lineHeight;
-            const startY = el.y + (Math.abs(el.height) - totalH) / 2;
+            const startY = el.y + padding + Math.max(0, (layout.innerH - totalH) / 2);
             layout.lines.forEach((line, idx) => {
-                ctx.fillText(line, el.x + padding + layout.innerW / 2, startY + idx * layout.lineHeight, layout.innerW);
+                ctx.fillText(line, el.x + padding, startY + idx * layout.lineHeight, layout.innerW);
             });
             ctx.restore();
         }
@@ -2985,12 +2985,19 @@
             textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
             textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
             textEditor.style.padding = '0';
-            textEditor.style.textAlign = 'center';
+            textEditor.style.textAlign = 'left';
+            textEditor.style.background = 'transparent';
+            textEditor.style.backgroundColor = 'transparent';
+            textEditor.style.border = '0';
+            textEditor.style.outline = 'none';
+            textEditor.style.boxShadow = 'none';
+            textEditor.style.borderRadius = '0';
             textEditor.style.boxSizing = 'border-box';
             textEditor.style.overflow = 'hidden';
             textEditor.style.resize = 'none';
-            textEditor.style.top = `${screenPos.y + (Math.abs(el.height) * state.camera.zoom - editorH) / 2}px`;
-            textEditor.style.left = `${screenPos.x + (Math.abs(el.width) * state.camera.zoom - editorW) / 2}px`;
+            textEditor.style.paddingTop = `${Math.max(0, (layout.innerH - layout.lines.length * layout.lineHeight) / 2) * state.camera.zoom}px`;
+            textEditor.style.top = `${screenPos.y + worldPadding * state.camera.zoom}px`;
+            textEditor.style.left = `${screenPos.x + worldPadding * state.camera.zoom}px`;
             textEditor.style.transform = `rotate(${(el.rotation || 0) + (el.tilt || 0)}rad)`;
         }
 
