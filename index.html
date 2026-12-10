@@ -965,8 +965,8 @@
                 ].forEach(el => el?.classList.remove('hidden'));
                 document.querySelectorAll('#mainToolbar > div').forEach(div => div.classList.add('hidden'));
 
-                // Open Discussion Drawer automatically for Commenters
-                document.getElementById('discussionDrawer').classList.remove('hidden');
+                // Guest discussion starts closed; user opens it explicitly.
+                document.getElementById('discussionDrawer').classList.add('hidden');
                 setTool('select');
                 bottomHint.title = 'Góp ý, thêm Sticker hoặc Icon';
                 bottomHint.innerHTML = `<i data-lucide="message-circle" class="w-4 h-4"></i><span>Góp ý, Sticker và Icon</span>`;
@@ -1931,11 +1931,11 @@
             const safePad = Math.min(padding, width * .12, height * .12);
             const innerW = Math.max(1, width - safePad * 2);
             const innerH = Math.max(1, height - safePad * 2);
-            const baseSize = Math.max(1, Math.min(96, Number(el.fontSize) || 11));
+            const baseSize = Math.max(1, Math.min(18, Number(el.fontSize) || 11));
             const referenceW = el.type === 'sticky' ? 76 : 105;
             const referenceH = el.type === 'sticky' ? 60 : 27;
             const scale = Math.min(width / referenceW, height / referenceH);
-            const maxSize = Math.max(.5, Math.min(96, baseSize * Math.max(.2, scale)));
+            const maxSize = Math.max(.5, Math.min(18, baseSize * scale));
             const family = el.fontFamily || 'Patrick Hand';
             const text = String(el.text || '');
             let fontSize = maxSize, lines = [], lineHeight = 0;
@@ -1965,18 +1965,16 @@
             const layout = getResponsiveTextLayout(ctx, el, padding, bold);
             ctx.save();
             ctx.beginPath();
-            const insetX = (Math.abs(el.width) - layout.innerW) / 2;
-              const insetY = (Math.abs(el.height) - layout.innerH) / 2;
-              ctx.rect(el.x + insetX, el.y + insetY, layout.innerW, layout.innerH);
+            ctx.rect(el.x + padding, el.y + padding, layout.innerW, layout.innerH);
             ctx.clip();
             ctx.font = `${bold ? 'bold ' : ''}${layout.fontSize}px "${layout.family}", cursive, sans-serif`;
             ctx.fillStyle = color;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
             const totalH = layout.lines.length * layout.lineHeight;
-            const startY = el.y + insetY + Math.max(0, (layout.innerH - totalH) / 2);
+            const startY = el.y + padding + Math.max(0, (layout.innerH - totalH) / 2);
             layout.lines.forEach((line, idx) => {
-                ctx.fillText(line, el.x + Math.abs(el.width) / 2, startY + idx * layout.lineHeight, layout.innerW);
+                ctx.fillText(line, el.x + padding + layout.innerW / 2, startY + idx * layout.lineHeight, layout.innerW);
             });
             ctx.restore();
         }
@@ -2448,6 +2446,8 @@
         function handlePointerDown(e) {
             if (e.button !== undefined && e.button !== 0 && e.button !== 1) return;
             finishInlineTextEdit();
+            // Prevent the canvas from stealing focus from a newly created editor.
+            if (state.tool === 'sticky' || state.tool === 'text') e.preventDefault();
 
             const screenPos = getPointerScreenPos(e);
             const worldPos = screenToWorld(screenPos.x, screenPos.y);
@@ -2968,8 +2968,8 @@
 
         function syncInlineEditorStyles(el) {
             const screenPos = worldToScreen(el.x, el.y);
-            const pad = (el.type === 'sticky' ? Math.max(8, Math.min(16, Math.min(Math.abs(el.width), Math.abs(el.height)) * .08)) : 4) * state.camera.zoom;
-            const worldPadding = el.type === 'sticky' ? Math.max(8, Math.min(16, Math.min(Math.abs(el.width), Math.abs(el.height)) * .08)) : 4;
+            const pad = (el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(el.width, el.height) * .07)) : 4) * state.camera.zoom;
+            const worldPadding = el.type === 'sticky' ? Math.max(5, Math.min(10, Math.min(Math.abs(el.width), Math.abs(el.height)) * .07)) : 4;
             const layout = getResponsiveTextLayout(ctx, el, worldPadding, el.type === 'text');
             const editorW = Math.max(1, (Math.abs(el.width) - worldPadding * 2) * state.camera.zoom);
             const editorH = Math.max(1, (Math.abs(el.height) - worldPadding * 2) * state.camera.zoom);
@@ -2984,8 +2984,7 @@
             textEditor.style.lineHeight = '1.22';
             textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
             textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
-            textEditor.style.padding = '0';
-              textEditor.style.textAlign = 'center';
+            textEditor.style.padding = `0 ${Math.min(2, editorW * .03)}px`;
             textEditor.style.boxSizing = 'border-box';
             textEditor.style.overflow = 'hidden';
             textEditor.style.transform = `rotate(${(el.rotation || 0) + (el.tilt || 0)}rad)`;
@@ -3000,10 +2999,15 @@
             syncInlineEditorStyles(el);
 
             render();
-            setTimeout(() => {
-                textEditor.focus();
-                textEditor.select();
-            }, 10);
+            // Focus synchronously during the canvas gesture (required for mobile keyboards).
+            textEditor.focus({preventScroll: true});
+            textEditor.select();
+            // Some browsers move focus after pointerup; recover it without changing text.
+            requestAnimationFrame(() => {
+                if (editingElementId === el.id && document.activeElement !== textEditor) {
+                    textEditor.focus({preventScroll: true});
+                }
+            });
         }
 
         function finishInlineTextEdit() {
@@ -3035,8 +3039,14 @@
             textInputSaveTimer = setTimeout(scheduleCloudSave, 650);
         });
 
-        textEditor.addEventListener('blur', finishInlineTextEdit);
+        textEditor.addEventListener('blur', () => {
+            // Delay until focus settles; avoid losing input to a canvas pointer event.
+            setTimeout(() => {
+                if (editingElementId && document.activeElement !== textEditor) finishInlineTextEdit();
+            }, 120);
+        });
         textEditor.addEventListener('keydown', (e) => {
+            e.stopPropagation();
             if (e.key === 'Escape') {
                 finishInlineTextEdit();
             }
@@ -4137,7 +4147,14 @@
         // 14. KEYBOARD SHORTCUTS
         // ==========================================
         window.addEventListener('keydown', (e) => {
-            if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') return;
+            // Never execute board shortcuts while a text/sticker edit is active.
+            // Recover focus if the browser temporarily moved it to the canvas.
+            if (editingElementId) {
+                if (document.activeElement !== textEditor) textEditor.focus({preventScroll: true});
+                return;
+            }
+            if (e.isComposing || e.key === 'Process' || e.altKey) return;
+            if (document.activeElement?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
             if (e.code === 'Space' && !spacePressed) {
                 spacePressed = true;
