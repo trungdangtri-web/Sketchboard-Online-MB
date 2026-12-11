@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="vi">
-<head>
+<head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>SketchBoard VN - Bảng Trắng Thảo Luận & Thiết Kế Trực Tuyến</title>
@@ -150,6 +150,17 @@
 </head>
 <body class="bg-slate-50 text-slate-800 transition-colors duration-200" id="appBody">
 
+    <!-- Room chooser: no random room is created on the home page -->
+    <div id="roomLobby" class="hidden fixed inset-0 z-[90] bg-slate-950/70 flex items-center justify-center p-3 overflow-y-auto">
+      <section role="dialog" aria-modal="true" aria-labelledby="roomLobbyTitle" class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-5 w-full max-w-xl max-h-[90dvh] overflow-y-auto text-slate-800 dark:text-slate-100 space-y-4">
+        <div class="flex justify-between items-center gap-2"><h2 id="roomLobbyTitle" class="text-lg font-bold">Quản lý phòng làm việc</h2><button type="button" id="closeRoomLobby" class="hidden px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-700">Đóng</button></div>
+        <p class="text-xs text-slate-500 dark:text-slate-300">Mỗi phòng có mã và dữ liệu Firebase riêng. Mở lại đúng mã hoặc link cũ để tiếp tục.</p>
+        <div class="p-3 bg-indigo-50 dark:bg-slate-700 rounded-xl space-y-2"><label for="newRoomName" class="text-sm font-semibold block">Tạo phòng mới</label><input id="newRoomName" maxlength="80" placeholder="Tên phòng, ví dụ: Nhóm 1" class="w-full rounded-lg border p-2 text-slate-900"><button id="createRoomAction" type="button" class="rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm">Tạo phòng</button></div>
+        <div class="p-3 bg-slate-50 dark:bg-slate-700 rounded-xl space-y-2"><label for="roomCodeEntry" class="text-sm font-semibold block">Vào phòng đã có</label><div class="flex gap-2"><input id="roomCodeEntry" maxlength="64" placeholder="Nhập mã phòng, ví dụ VN-1234" class="min-w-0 flex-1 rounded-lg border p-2 text-slate-900"><button id="enterRoomAction" type="button" class="rounded-lg bg-emerald-600 text-white px-3 py-2 text-sm">Vào phòng</button></div></div>
+        <div><div class="flex justify-between items-center mb-2"><h3 class="font-bold text-sm">Danh sách phòng trên Firebase</h3><button id="refreshRoomsAction" type="button" class="text-xs text-indigo-600 underline">Làm mới</button></div><div id="roomsList" class="space-y-2 text-sm">Đang tải...</div></div>
+        <p id="roomLobbyStatus" role="status" aria-live="polite" class="text-xs text-rose-600"></p>
+      </section>
+    </div>
     <!-- Main Interactive Canvas -->
     <canvas id="boardCanvas"></canvas>
 
@@ -236,9 +247,8 @@
 
         <!-- Right: Online Users, Discussion Drawer Toggle & Share Button -->
         <div class="flex items-center gap-2 bg-white/90 dark:bg-slate-800/90 glass-panel border border-slate-200/80 dark:border-slate-700 shadow-lg rounded-2xl px-3 py-2 pointer-events-auto">
-            <!-- Active Collaborators Avatars -->
-              <button id="onlineUsersBtn" type="button" aria-expanded="false" title="Xem người đang truy cập" class="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-slate-700"><span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span><span id="onlineUsersCount">0</span> online</button>
-              <div id="onlineUsersPanel" class="hidden absolute right-3 top-full mt-2 w-60 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl p-3 text-xs text-slate-800 dark:text-slate-100 z-50"><div class="font-bold mb-2">Đang truy cập phòng</div><div id="onlineUsersNames" class="space-y-1 max-h-52 overflow-y-auto">Chưa có dữ liệu</div><p class="text-[10px] text-slate-500 mt-2">Tên do người truy cập tự đặt.</p></div>
+            <button id="manageRoomsBtn" type="button" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200" title="Chuyển và quản lý phòng">Phòng</button>
+              <!-- Active Collaborators Avatars -->
             <div id="activeUsersList" class="flex -space-x-2 overflow-hidden items-center pr-1" title="Thành viên đang trực tuyến">
                 <!-- Populated dynamically -->
             </div>
@@ -691,7 +701,7 @@
             let role = params.get('role') || '';
 
             // Also support hash format like #VN-1234&role=comment or #VN-1234
-            if (!room && hashRaw) {
+            if (!room && hashRaw && !hashRaw.startsWith('snapshot=')) {
                 const parts = hashRaw.split('&');
                 room = parts[0];
                 if (parts[1] && parts[1].startsWith('role=')) {
@@ -700,7 +710,7 @@
             }
 
             if (!room || room.length < 3) {
-                room = ('VN-' + Math.floor(1000 + Math.random() * 9000));
+                room = ''; // Không tự tạo phòng khi mở trang chính
             }
             return {
                 roomId: room.toUpperCase(),
@@ -710,10 +720,7 @@
 
         const initialParams = getUrlParams();
 
-        if (!new URLSearchParams(location.search).get('room')) {
-            const u = new URL(location.href); u.searchParams.set('room', initialParams.roomId);
-            u.searchParams.set('role', initialParams.role); history.replaceState(null, '', u);
-        }
+        // Chỉ đặt room trên URL khi người dùng chủ động chọn phòng.
         let currentRoomId = initialParams.roomId;
         let currentUserRole = initialParams.role; // 'edit' (Owner/Designer) or 'comment' (Viewer/Commenter)
         let isCommenterOnly = currentUserRole === 'comment';
@@ -994,73 +1001,6 @@
         let saveTimeout = null;
         let unsubscribeBoard = null;
         let unsubscribePresence = null;
-          let presenceHeartbeatTimer = null;
-          let presencePollTimer = null;
-          let presenceRoomId = null;
-          const PRESENCE_TTL = 45000;
-          const presenceBase = () => `${customRtdbUrl.replace(/\/+$/, '')}/presence/${encodeURIComponent(currentRoomId)}`;
-          function stopRtdbPresence() {
-              clearInterval(presenceHeartbeatTimer);
-              clearInterval(presencePollTimer);
-              presenceHeartbeatTimer = presencePollTimer = null;
-              if (presenceRoomId && customRtdbUrl) {
-                  const oldUrl = `${customRtdbUrl.replace(/\/+$/, '')}/presence/${encodeURIComponent(presenceRoomId)}/${encodeURIComponent(clientId)}.json`;
-                  fetch(oldUrl, { method: 'DELETE', keepalive: true }).catch(() => {});
-              }
-              presenceRoomId = null;
-          }
-          async function writeRtdbPresence() {
-              if (!customRtdbUrl || !presenceRoomId || document.hidden) return;
-              const endpoint = `${presenceBase()}/${encodeURIComponent(clientId)}.json`;
-              try {
-                  await fetch(endpoint, { method: 'PUT', headers: {'Content-Type':'application/json'},
-                      body: JSON.stringify({ uid: clientId, name: userDisplayName, color: myUserColor,
-                          role: currentUserRole, updatedAt: Date.now() }) });
-              } catch (err) { console.warn('Presence write failed', err); }
-          }
-          async function pollRtdbPresence() {
-              if (!presenceRoomId || document.hidden) return;
-              try {
-                  const res = await fetch(`${presenceBase()}.json`, { cache: 'no-store' });
-                  if (!res.ok) throw new Error('Presence HTTP ' + res.status);
-                  const data = await res.json();
-                  const now = Date.now();
-                  const users = Object.values(data || {}).filter(u => u && Number.isFinite(u.updatedAt) && now - u.updatedAt < PRESENCE_TTL && u.updatedAt <= now + 10000);
-                  renderActiveUsersAvatars(users);
-              } catch (err) { console.warn('Presence read failed', err); renderPresenceUnavailable(); }
-          }
-          function startRtdbPresence() {
-              stopRtdbPresence();
-              presenceRoomId = currentRoomId;
-              writeRtdbPresence(); pollRtdbPresence();
-              presenceHeartbeatTimer = setInterval(writeRtdbPresence, 15000);
-              presencePollTimer = setInterval(pollRtdbPresence, 5000);
-          }
-          function renderPresenceUnavailable() {
-              document.getElementById('onlineUsersCount').textContent = '?';
-              document.getElementById('onlineUsersNames').textContent = 'Không đọc được danh sách trực tuyến. Kiểm tra quyền Firebase.';
-          }
-          document.getElementById('onlineUsersBtn').addEventListener('click', e => {
-              e.stopPropagation();
-              const panel = document.getElementById('onlineUsersPanel');
-              panel.classList.toggle('hidden');
-              document.getElementById('onlineUsersBtn').setAttribute('aria-expanded', String(!panel.classList.contains('hidden')));
-          });
-          document.addEventListener('click', e => {
-              if (!e.target.closest('#onlineUsersPanel') && !e.target.closest('#onlineUsersBtn')) {
-                  document.getElementById('onlineUsersPanel').classList.add('hidden');
-                  document.getElementById('onlineUsersBtn').setAttribute('aria-expanded', 'false');
-              }
-          });
-          document.addEventListener('visibilitychange', () => {
-              if (!document.hidden && presenceRoomId) { writeRtdbPresence(); pollRtdbPresence(); }
-          });
-          window.addEventListener('pagehide', () => {
-              if (presenceRoomId) {
-                  const url = `${presenceBase()}/${encodeURIComponent(clientId)}.json`;
-                  fetch(url, { method: 'DELETE', keepalive: true }).catch(() => {});
-              }
-          });
 
         async function initFirebase() {
             applyRolePermissionsUI();
@@ -1069,7 +1009,7 @@
             try {
                 // Prioritize the configured Realtime Database URL so GitHub Pages & local runs sync directly to the user's database
                 if (customRtdbUrl) {
-                    connectToCustomRtdb(currentRoomId);
+                    if (currentRoomId) connectToCustomRtdb(currentRoomId);
                     return;
                 }
 
@@ -1100,7 +1040,7 @@
                 currentUser = auth.currentUser;
                 if (currentUser) {
                     isFirebaseReady = true;
-                    connectToRoom(currentRoomId);
+                    if (currentRoomId) connectToRoom(currentRoomId);
                 }
             } catch (err) {
                 console.error('Firebase init error:', err);
@@ -1207,13 +1147,13 @@
             if (!firebaseRoomLoaded) showToast('Chưa tải xong dữ liệu từ Firebase. Vui lòng thử lại.');
         }
         function connectToCustomRtdb(roomId) {
+            if (!roomId) return;
             firebaseRoomLoaded = false;
             deletedElementIds.clear(); pendingDeletionIds.clear(); unsyncedChanges = false;
             state.elements = []; state.comments = []; renderCommentsList(); render();
             currentRoomId = roomId.toUpperCase();
 
             const generation = ++roomGeneration;
-              startRtdbPresence();
             remoteEtag = null; lastRemoteSignature = ''; lastRemoteUpdatedAt = 0;
             document.getElementById('roomCodeDisplay').textContent = currentRoomId;
             document.getElementById('modalRoomCode').textContent = currentRoomId;
@@ -1336,6 +1276,7 @@
             }
         }
         function connectToRoom(roomId) {
+            if (!roomId) return;
             currentRoomId = roomId.toUpperCase();
             document.getElementById('roomCodeDisplay').textContent = currentRoomId;
             document.getElementById('modalRoomCode').textContent = currentRoomId;
@@ -1519,17 +1460,7 @@
         function renderActiveUsersAvatars(users) {
             const container = document.getElementById('activeUsersList');
             container.innerHTML = '';
-              document.getElementById('onlineUsersCount').textContent = String(users.length);
-              const names = document.getElementById('onlineUsersNames');
-              names.replaceChildren();
-              if (!users.length) names.textContent = 'Chưa có người trực tuyến';
-              users.forEach(u => {
-                  const row = document.createElement('div');
-                  row.className = 'py-1 border-b border-slate-100 dark:border-slate-700 break-words';
-                  row.textContent = `${u.name || 'Khách'}${u.uid === clientId || u.uid === currentUser?.uid ? ' (Bạn)' : ''} · ${u.role === 'comment' ? 'Được chia sẻ' : 'Thiết kế'}`;
-                  names.appendChild(row);
-              });
-              users.slice(0, 5).forEach(u => {
+            users.slice(0, 5).forEach(u => {
                 const badge = document.createElement('div');
                 const initial = (u.name || 'U').charAt(0).toUpperCase();
                 badge.className = 'w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold ring-2 ring-white dark:ring-slate-800 shadow-sm';
@@ -2011,11 +1942,11 @@
             const safePad = Math.min(padding, width * .09, height * .09);
             const innerW = Math.max(1, width - safePad * 2);
             const innerH = Math.max(1, height - safePad * 2);
-            const baseSize = Math.max(1, Math.min(72, Number(el.fontSize) || 11));
+            const baseSize = Math.max(1, Math.min(18, Number(el.fontSize) || 11));
             const referenceW = el.type === 'sticky' ? 76 : 105;
             const referenceH = el.type === 'sticky' ? 60 : 27;
             const scale = Math.min(width / referenceW, height / referenceH);
-            const maxSize = Math.max(.25, Math.min(72, baseSize * scale));
+            const maxSize = Math.max(.25, Math.min(18, baseSize * scale));
             const family = el.fontFamily || 'Patrick Hand';
             const text = String(el.text || '');
             let fontSize = maxSize, lines = [], lineHeight = 0;
@@ -2045,18 +1976,16 @@
             const layout = getResponsiveTextLayout(ctx, el, padding, bold);
             ctx.save();
             ctx.beginPath();
-            const insetX = (Math.abs(el.width) - layout.innerW) / 2;
-              const insetY = (Math.abs(el.height) - layout.innerH) / 2;
-              ctx.rect(el.x + insetX, el.y + insetY, layout.innerW, layout.innerH);
+            ctx.rect(el.x + padding, el.y + padding, layout.innerW, layout.innerH);
             ctx.clip();
             ctx.font = `${bold ? 'bold ' : ''}${layout.fontSize}px "${layout.family}", cursive, sans-serif`;
             ctx.fillStyle = color;
-            ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              const totalH = layout.lines.length * layout.lineHeight;
-              const startY = el.y + Math.abs(el.height) / 2 - totalH / 2 + layout.lineHeight / 2;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            const totalH = layout.lines.length * layout.lineHeight;
+            const startY = el.y + padding;
             layout.lines.forEach((line, idx) => {
-                ctx.fillText(line, el.x + Math.abs(el.width) / 2, startY + idx * layout.lineHeight, layout.innerW);
+                ctx.fillText(line, el.x + padding, startY + idx * layout.lineHeight, layout.innerW);
             });
             ctx.restore();
         }
@@ -3065,7 +2994,7 @@
             textEditor.style.fontWeight = el.type === 'text' ? 'bold' : 'normal';
             textEditor.style.color = el.type === 'sticky' ? '#1e293b' : (el.strokeColor || (state.darkMode ? '#f8fafc' : '#0f172a'));
             textEditor.style.padding = '0';
-            textEditor.style.textAlign = 'center';
+            textEditor.style.textAlign = 'left';
             textEditor.style.background = 'transparent';
             textEditor.style.backgroundColor = 'transparent';
             textEditor.style.border = '0';
@@ -3077,7 +3006,7 @@
             textEditor.style.boxSizing = 'border-box';
             textEditor.style.overflow = 'hidden';
             textEditor.style.resize = 'none';
-            textEditor.style.paddingTop = `${Math.max(0, (editorH - layout.lines.length * layout.lineHeight * state.camera.zoom) / 2)}px`;
+            textEditor.style.paddingTop = '0';
             textEditor.style.top = `${screenPos.y + worldPadding * state.camera.zoom}px`;
             textEditor.style.left = `${screenPos.x + worldPadding * state.camera.zoom}px`;
             textEditor.style.transform = `rotate(${(el.rotation || 0) + (el.tilt || 0)}rad)`;
@@ -3493,8 +3422,8 @@
             if (activeType === 'text' || activeType === 'sticky') {
                 document.getElementById('propSizeLabel').textContent = 'Cỡ chữ';
                 sizeSlider.min = 6;
-                sizeSlider.max = 72;
-                const val = target ? (target.fontSize || 11) : state.subTool.fontSize;
+                sizeSlider.max = 32;
+                const val = target ? (target.fontSize || 24) : state.subTool.fontSize;
                 sizeSlider.value = val;
                 document.getElementById('propSizeValue').textContent = `${val}px`;
             } else {
@@ -3945,26 +3874,15 @@
             const val = document.getElementById('userNameInput').value.trim();
             if (val) {
                 userDisplayName = val;
-                  if (presenceRoomId) writeRtdbPresence();
-                  updateMyPresence(dragStartWorld.x, dragStartWorld.y);
+                updateMyPresence(dragStartWorld.x, dragStartWorld.y);
                 showToast(`Đã đổi tên thành: ${userDisplayName}`);
             }
         });
 
-        document.getElementById('joinRoomBtn').addEventListener('click', () => {
+        document.getElementById('joinRoomBtn').addEventListener('click', async () => {
             const targetRoom = document.getElementById('joinRoomInput').value.trim().toUpperCase();
-            if (targetRoom.length >= 3) {
-                shareModal.classList.add('hidden');
-                state.elements = [];
-                state.comments = [];
-                state.selectedIds = [];
-
-                const u = new URL(location.href); u.searchParams.set('room', targetRoom); history.replaceState(null, '', u);
-                connectToRoom(targetRoom);
-                showToast(`Đã tham gia phòng: ${targetRoom}`);
-            } else {
-                showToast('Vui lòng nhập mã phòng hợp lệ!');
-            }
+            shareModal.classList.add('hidden');
+            await enterExistingRoom(targetRoom);
         });
 
         // ==========================================
@@ -4285,6 +4203,120 @@
             }
         });
 
+        // Room directory lives exclusively in Firebase, never localStorage.
+        const roomLobby = document.getElementById('roomLobby');
+        const roomStatus = document.getElementById('roomLobbyStatus');
+        const roomCodePattern = /^[A-Z0-9_-]{3,64}$/;
+        function roomDirectoryUrl(id = '') {
+            return `${customRtdbUrl.replace(/\/+$/, '')}/roomDirectory${id ? '/' + encodeURIComponent(id) : ''}.json`;
+        }
+        function roomBoardUrl(id) {
+            return `${customRtdbUrl.replace(/\/+$/, '')}/rooms/${encodeURIComponent(id)}.json`;
+        }
+        function setRoomStatus(message) { roomStatus.textContent = message || ''; }
+        function showRoomLobby() {
+            roomLobby.classList.remove('hidden');
+            document.getElementById('closeRoomLobby').classList.toggle('hidden', !currentRoomId);
+            refreshRoomDirectory();
+        }
+        function hideRoomLobby() { if (currentRoomId) roomLobby.classList.add('hidden'); }
+        async function firebaseJson(url, options = {}) {
+            const res = await fetch(url, { cache: 'no-store', ...options });
+            if (!res.ok) throw new Error(`Firebase HTTP ${res.status}. Kiểm tra quyền truy cập Database.`);
+            return res.json();
+        }
+        async function roomExists(id) {
+            const [directory, board] = await Promise.all([
+                firebaseJson(roomDirectoryUrl(id)), firebaseJson(roomBoardUrl(id))
+            ]);
+            return !!directory || !!board;
+        }
+        async function enterExistingRoom(id, role = 'edit') {
+            id = String(id || '').trim().toUpperCase();
+            if (!roomCodePattern.test(id)) { setRoomStatus('Mã phòng chỉ gồm chữ, số, dấu - hoặc _, từ 3 đến 64 ký tự.'); return; }
+            setRoomStatus('Đang kiểm tra phòng trên Firebase...');
+            try {
+                if (!await roomExists(id)) { setRoomStatus('Không tìm thấy phòng này trên Firebase.'); return; }
+                if (editingElementId) finishInlineTextEdit();
+                currentUserRole = role === 'comment' ? 'comment' : 'edit';
+                const url = new URL(location.href);
+                url.searchParams.set('room', id);
+                url.searchParams.set('role', currentUserRole);
+                url.hash = '';
+                history.replaceState(null, '', url);
+                state.selectedIds = [];
+                applyRolePermissionsUI();
+                connectToRoom(id);
+                roomLobby.classList.add('hidden');
+                setRoomStatus('');
+            } catch (e) { setRoomStatus('Không thể vào phòng: ' + e.message); }
+        }
+        async function refreshRoomDirectory() {
+            const list = document.getElementById('roomsList');
+            list.textContent = 'Đang tải danh sách...';
+            try {
+                const directory = await firebaseJson(roomDirectoryUrl());
+                const entries = Object.entries(directory || {}).filter(([id, item]) => roomCodePattern.test(id) && item && typeof item === 'object').sort((a,b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+                list.replaceChildren();
+                if (!entries.length) list.textContent = 'Chưa có phòng trong danh mục. Phòng cũ vẫn có thể vào bằng mã.';
+                for (const [id, item] of entries) {
+                    const row = document.createElement('div');
+                    row.className = 'rounded-xl border border-slate-200 dark:border-slate-600 p-2 flex flex-wrap gap-2 items-center justify-between';
+                    const label = document.createElement('span');
+                    label.className = 'font-semibold break-all';
+                    label.textContent = `${item.name || id} (${id})`;
+                    row.appendChild(label);
+                    const buttons = document.createElement('div'); buttons.className = 'flex flex-wrap gap-1';
+                    const add = (text, action) => { const btn = document.createElement('button'); btn.type='button'; btn.className='px-2 py-1 rounded-lg text-xs bg-indigo-100 text-indigo-800'; btn.textContent=text; btn.addEventListener('click', action); buttons.appendChild(btn); };
+                    add('Vào', () => enterExistingRoom(id));
+                    add('Chia sẻ', async () => {
+                        const links = buildShareUrls(id);
+                        try { await navigator.clipboard.writeText(links.commentUrl); setRoomStatus('Đã sao chép link chia sẻ của ' + id); }
+                        catch { window.prompt('Sao chép link:', links.commentUrl); }
+                    });
+                    add('Đổi tên', async () => {
+                        const name = prompt('Tên phòng mới:', item.name || id)?.trim();
+                        if (!name) return;
+                        try { await firebaseJson(roomDirectoryUrl(id), { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:name.slice(0,80)}) }); refreshRoomDirectory(); }
+                        catch(e) { setRoomStatus(e.message); }
+                    });
+                    add('Xóa', async () => {
+                        if (!confirm(`Xóa phòng ${id} và toàn bộ dữ liệu bảng, bình luận? Không thể hoàn tác.`)) return;
+                        try {
+                            await firebaseJson(roomBoardUrl(id), {method:'DELETE'});
+                            await firebaseJson(roomDirectoryUrl(id), {method:'DELETE'});
+                            if (currentRoomId === id) { location.href = location.origin + location.pathname; return; }
+                            refreshRoomDirectory();
+                        } catch(e) { setRoomStatus(e.message); }
+                    });
+                    row.appendChild(buttons); list.appendChild(row);
+                }
+            } catch(e) { list.textContent = 'Không tải được danh sách phòng.'; setRoomStatus(e.message); }
+        }
+        document.getElementById('manageRoomsBtn').addEventListener('click', showRoomLobby);
+        document.getElementById('closeRoomLobby').addEventListener('click', hideRoomLobby);
+        document.getElementById('refreshRoomsAction').addEventListener('click', refreshRoomDirectory);
+        document.getElementById('enterRoomAction').addEventListener('click', () => enterExistingRoom(document.getElementById('roomCodeEntry').value));
+        document.getElementById('roomCodeEntry').addEventListener('keydown', e => { if (e.key === 'Enter') enterExistingRoom(e.target.value); });
+        document.getElementById('createRoomAction').addEventListener('click', async () => {
+            const name = document.getElementById('newRoomName').value.trim();
+            if (!name) { setRoomStatus('Hãy nhập tên phòng trước.'); return; }
+            const btn = document.getElementById('createRoomAction'); btn.disabled = true;
+            try {
+                let id;
+                for (let tries = 0; tries < 8; tries++) {
+                    id = 'VN-' + crypto.randomUUID().slice(0,8).toUpperCase();
+                    if (!await roomExists(id)) break;
+                    id = null;
+                }
+                if (!id) throw new Error('Không tạo được mã phòng duy nhất.');
+                await firebaseJson(roomDirectoryUrl(id), { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name:name.slice(0,80),createdAt:Date.now()}) });
+                // Create an actual room record so it can be reopened before the first edit.
+                await firebaseJson(roomBoardUrl(id), { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title:name.slice(0,80),elementsJson:'[]',commentsJson:'[]',updatedAt:Date.now()}) });
+                await enterExistingRoom(id);
+            } catch(e) { setRoomStatus('Tạo phòng thất bại: ' + e.message); }
+            finally { btn.disabled = false; }
+        });
         // ==========================================
         // 15. INITIALIZATION
         // ==========================================
@@ -4293,6 +4325,7 @@
             lucide.createIcons();
             resizeCanvas();
             initFirebase();
+            if (!currentRoomId) showRoomLobby();
         };
     </script>
 </body>
